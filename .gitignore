@@ -1,2 +1,16 @@
-.vnev
-__pycache__
+# Python / Cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.env
+
+# Raw data & Previews (Không đưa lên Git vì dung lượng lớn)
+data/raw/
+data/eval_stratified_preview/
+*.zip
+*.tar.gz
+
+# GIỮ LẠI metadata và nhãn bóng tự gán trên Git
+!data/metadata.csv
+!data/shadow_masks/
