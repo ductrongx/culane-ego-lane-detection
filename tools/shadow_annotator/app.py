@@ -355,16 +355,13 @@ HTML_PAGE = """<!DOCTYPE html>
             const size = parseInt(document.getElementById('brush-size').value);
             shadowCtx.save();
             if (mode === 'eraser') {
-                shadowCtx.globalCompositeOperation = 'destination-out';
                 shadowCtx.fillStyle = '#000';
             } else {
-                shadowCtx.globalCompositeOperation = 'source-over';
                 shadowCtx.fillStyle = '#fff';
             }
             shadowCtx.beginPath();
             shadowCtx.arc(x, y, size / 2, 0, Math.PI * 2);
             shadowCtx.fill();
-            shadowCtx.restore();
             redrawLayers();
         }
 
@@ -594,13 +591,13 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
             nparr = np.frombuffer(img_bytes, np.uint8)
             img = cv2.imdecode(nparr, cv2.IMREAD_UNCHANGED)
 
-            # Lấy alpha channel hoặc grayscale để lưu mask nhị phân (0 hoặc 255)
-            if img.shape[-1] == 4:
-                mask = img[:, :, 3] # Alpha channel
+            # Lấy kênh màu RGB để tạo mask nhị phân (bóng = trắng > 50, nền = đen 0)
+            if img.shape[-1] >= 3:
+                gray = cv2.cvtColor(img[:, :, :3], cv2.COLOR_BGR2GRAY)
             else:
-                mask = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                gray = img
 
-            binary_mask = ((mask > 10).astype(np.uint8)) * 255
+            binary_mask = ((gray > 50).astype(np.uint8)) * 255
 
             dest_path = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
             cv2.imwrite(str(dest_path), binary_mask)
