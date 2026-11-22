@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-WORKSPACE_DIR = Path(__file__).resolve().parent.parent
+WORKSPACE_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = WORKSPACE_DIR / "data"
 METADATA_CSV = DATA_DIR / "metadata.csv"
 SHADOW_MASKS_DIR = DATA_DIR / "shadow_masks"
