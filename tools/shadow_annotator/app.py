@@ -1,0 +1,626 @@
+import base64
+import http.server
+import json
+import socketserver
+import urllib.parse
+from pathlib import Path
+import cv2
+import numpy as np
+import pandas as pd
+
+WORKSPACE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = WORKSPACE_DIR / "data"
+METADATA_CSV = DATA_DIR / "metadata.csv"
+SHADOW_MASKS_DIR = DATA_DIR / "shadow_masks"
+SHADOW_MASKS_DIR.mkdir(parents=True, exist_ok=True)
+
+PORT = 8501
+
+HTML_PAGE = """<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Công cụ gán nhãn bóng đổ (Shadow Annotator)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; height: 100vh; background: #18191a; color: #e4e6eb; }
+        #sidebar { width: 340px; background: #242526; border-right: 1px solid #3a3b3c; display: flex; flex-direction: column; }
+        #sidebar-header { padding: 15px; border-bottom: 1px solid #3a3b3c; }
+        #sidebar-header h2 { font-size: 16px; margin-bottom: 10px; color: #4e9af1; }
+        #filter-box { display: flex; gap: 8px; margin-bottom: 8px; }
+        #filter-box select, #search-box { width: 100%; padding: 6px 10px; background: #3a3b3c; border: 1px solid #4e4f50; color: #fff; border-radius: 4px; font-size: 13px; }
+        #stats { font-size: 12px; color: #b0b3b8; margin-top: 5px; }
+        #sample-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .sample-item { padding: 10px; margin-bottom: 6px; background: #18191a; border-radius: 6px; cursor: pointer; border: 1px solid transparent; font-size: 13px; }
+        .sample-item:hover { background: #3a3b3c; }
+        .sample-item.active { border-color: #2e89ff; background: #263951; }
+        .sample-item .badge { display: inline-block; padding: 2px 6px; border-radius: 10px; font-size: 10px; font-weight: bold; margin-left: 6px; }
+        .badge-has-shadow { background: #2e7d32; color: #fff; }
+        .badge-no-shadow { background: #555; color: #ccc; }
+        
+        #workspace { flex: 1; display: flex; flex-direction: column; }
+        #topbar { height: 55px; background: #242526; border-bottom: 1px solid #3a3b3c; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+        #sample-title { font-size: 14px; font-weight: 600; color: #fff; }
+        .btn-group { display: flex; gap: 8px; align-items: center; }
+        button { padding: 7px 14px; border: none; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: 500; transition: 0.2s; }
+        .btn-primary { background: #2e89ff; color: #fff; }
+        .btn-primary:hover { background: #1a73e8; }
+        .btn-danger { background: #d32f2f; color: #fff; }
+        .btn-danger:hover { background: #b71c1c; }
+        .btn-secondary { background: #3a3b3c; color: #e4e6eb; }
+        .btn-secondary:hover { background: #4e4f50; }
+        .btn-tool.active { background: #00897b; color: #fff; }
+
+        #canvas-area { flex: 1; position: relative; background: #0f0f10; overflow: auto; display: flex; align-items: center; justify-content: center; }
+        #canvas-container { position: relative; width: 1024px; height: 640px; box-shadow: 0 4px 20px rgba(0,0,0,0.8); background: #000; }
+        canvas { position: absolute; top: 0; left: 0; width: 1024px; height: 640px; }
+        #imgCanvas { z-index: 1; }
+        #maskCanvas { z-index: 2; opacity: 0.65; pointer-events: none; }
+        #drawCanvas { z-index: 3; cursor: crosshair; }
+
+        #toolbar-bottom { height: 45px; background: #242526; border-top: 1px solid #3a3b3c; display: flex; align-items: center; padding: 0 20px; gap: 20px; font-size: 13px; color: #b0b3b8; }
+        .chk-label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: #e4e6eb; }
+        .chk-label input { cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <h2>Danh sách ảnh Eval (171 ảnh)</h2>
+            <div id="filter-box">
+                <select id="filter-status" onchange="renderSampleList()">
+                    <option value="all">Tất cả ảnh</option>
+                    <option value="has_shadow">Đã có bóng</option>
+                    <option value="no_shadow">Chưa vẽ bóng (Trống)</option>
+                </select>
+            </div>
+            <input type="text" id="search-box" placeholder="Tìm kiếm sample ID..." oninput="renderSampleList()">
+            <div id="stats">Đang tải danh sách...</div>
+        </div>
+        <div id="sample-list"></div>
+    </div>
+
+    <div id="workspace">
+        <div id="topbar">
+            <div id="sample-title">Chọn một ảnh để bắt đầu gán nhãn</div>
+            <div class="btn-group">
+                <button class="btn-secondary" onclick="prevSample()">← Ảnh trước</button>
+                <button class="btn-secondary" onclick="nextSample()">Ảnh sau →</button>
+                <div style="width: 15px;"></div>
+                <button id="btn-brush" class="btn-tool active" onclick="setMode('brush')">Cọ vẽ (Brush)</button>
+                <button id="btn-eraser" class="btn-tool" onclick="setMode('eraser')">Tẩy (Eraser)</button>
+                <button id="btn-polygon" class="btn-tool" onclick="setMode('polygon')">Đa giác (Polygon)</button>
+                <button class="btn-danger" onclick="clearCurrentMask()">Xóa hết bóng</button>
+                <div style="width: 15px;"></div>
+                <button class="btn-primary" onclick="saveMask()">LƯU MẶT NẠ (Ctrl+S)</button>
+            </div>
+        </div>
+
+        <div id="canvas-area">
+            <div id="canvas-container">
+                <canvas id="imgCanvas" width="1024" height="640"></canvas>
+                <canvas id="maskCanvas" width="1024" height="640"></canvas>
+                <canvas id="drawCanvas" width="1024" height="640"></canvas>
+            </div>
+        </div>
+
+        <div id="toolbar-bottom">
+            <span>Cỡ nét: <input type="range" id="brush-size" min="5" max="80" value="25" style="vertical-align: middle;"> <span id="brush-size-val">25px</span></span>
+            <label class="chk-label"><input type="checkbox" id="chk-lane" checked onchange="redrawLayers()"> Hiện viền Làn đường (LANE - Vàng)</label>
+            <label class="chk-label"><input type="checkbox" id="chk-pothole" checked onchange="redrawLayers()"> Hiện Ổ gà (POTHOLE - Xanh lá)</label>
+            <span style="margin-left: auto; color: #888;">Phím tắt: [Ctrl+S: Lưu] | [P: Polygon] | [B: Brush] | [E: Tẩy] | [Z: Xóa điểm poly]</span>
+        </div>
+    </div>
+
+    <script>
+        let samples = [];
+        let currentIndex = -1;
+        let mode = 'brush'; // 'brush', 'eraser', 'polygon'
+        let isDrawing = false;
+        let polyPoints = [];
+        
+        const imgCanvas = document.getElementById('imgCanvas');
+        const imgCtx = imgCanvas.getContext('2d');
+        const maskCanvas = document.getElementById('maskCanvas');
+        const maskCtx = maskCanvas.getContext('2d');
+        const drawCanvas = document.getElementById('drawCanvas');
+        const drawCtx = drawCanvas.getContext('2d');
+
+        // Bộ nhớ mask nhị phân (1024x640)
+        let shadowCanvas = document.createElement('canvas');
+        shadowCanvas.width = 1024;
+        shadowCanvas.height = 640;
+        let shadowCtx = shadowCanvas.getContext('2d');
+
+        let currentRawImg = new Image();
+        let currentLaneImg = new Image();
+        let currentPotholeImg = new Image();
+
+        document.getElementById('brush-size').oninput = function() {
+            document.getElementById('brush-size-val').innerText = this.value + 'px';
+        };
+
+        function setMode(newMode) {
+            mode = newMode;
+            document.querySelectorAll('.btn-tool').forEach(b => b.classList.remove('active'));
+            if (mode === 'brush') document.getElementById('btn-brush').classList.add('active');
+            if (mode === 'eraser') document.getElementById('btn-eraser').classList.add('active');
+            if (mode === 'polygon') document.getElementById('btn-polygon').classList.add('active');
+            polyPoints = [];
+            drawCtx.clearRect(0, 0, 1024, 640);
+        }
+
+        // Tải danh sách mẫu từ server
+        fetch('/api/samples')
+            .then(res => res.json())
+            .then(data => {
+                samples = data;
+                renderSampleList();
+                if (samples.length > 0) loadSample(0);
+            });
+
+        function renderSampleList() {
+            const filter = document.getElementById('filter-status').value;
+            const search = document.getElementById('search-box').value.toLowerCase();
+            const listEl = document.getElementById('sample-list');
+            listEl.innerHTML = '';
+
+            let countWithShadow = 0;
+            let displayCount = 0;
+
+            samples.forEach((s, idx) => {
+                if (s.has_shadow_file) countWithShadow++;
+
+                let matchFilter = true;
+                if (filter === 'has_shadow' && !s.has_shadow_file) matchFilter = false;
+                if (filter === 'no_shadow' && s.has_shadow_file) matchFilter = false;
+
+                let matchSearch = s.sample_id.toLowerCase().includes(search);
+
+                if (matchFilter && matchSearch) {
+                    displayCount++;
+                    const item = document.createElement('div');
+                    item.className = 'sample-item' + (idx === currentIndex ? ' active' : '');
+                    item.innerHTML = `<div><strong>#${idx + 1}</strong> ${s.sample_id.substring(0, 22)}...</div>
+                        <div style="margin-top: 4px; font-size: 11px; color: #888;">
+                            ${s.route} | Ổ gà: ${s.pothole_count}
+                            <span class="badge ${s.has_shadow_file ? 'badge-has-shadow' : 'badge-no-shadow'}">${s.has_shadow_file ? 'Có bóng' : 'Trống'}</span>
+                        </div>`;
+                    item.onclick = () => loadSample(idx);
+                    listEl.appendChild(item);
+                }
+            });
+
+            document.getElementById('stats').innerText = `Hiển thị ${displayCount}/${samples.length} ảnh (${countWithShadow} ảnh đã có bóng)`;
+        }
+
+        function loadSample(idx) {
+            if (idx < 0 || idx >= samples.length) return;
+            currentIndex = idx;
+            polyPoints = [];
+            drawCtx.clearRect(0, 0, 1024, 640);
+
+            const s = samples[currentIndex];
+            document.getElementById('sample-title').innerText = `[#${currentIndex + 1}/${samples.length}] ${s.sample_id} (Tuyến: ${s.route})`;
+            renderSampleList();
+
+            // Load ảnh
+            let loaded = 0;
+            const checkDone = () => {
+                loaded++;
+                if (loaded === 3) {
+                    // Sau khi load ảnh gốc + mask phụ, load shadow mask
+                    loadShadowMask();
+                }
+            };
+
+            currentRawImg = new Image();
+            currentRawImg.crossOrigin = "anonymous";
+            currentRawImg.onload = checkDone;
+            currentRawImg.src = `/api/image?type=raw&id=${s.sample_id}&t=${Date.now()}`;
+
+            currentLaneImg = new Image();
+            currentLaneImg.crossOrigin = "anonymous";
+            currentLaneImg.onload = checkDone;
+            currentLaneImg.src = `/api/image?type=lane&id=${s.sample_id}&t=${Date.now()}`;
+
+            currentPotholeImg = new Image();
+            currentPotholeImg.crossOrigin = "anonymous";
+            currentPotholeImg.onload = checkDone;
+            currentPotholeImg.src = `/api/image?type=pothole&id=${s.sample_id}&t=${Date.now()}`;
+        }
+
+        function loadShadowMask() {
+            const s = samples[currentIndex];
+            shadowCtx.clearRect(0, 0, 1024, 640);
+
+            let shImg = new Image();
+            shImg.crossOrigin = "anonymous";
+            shImg.onload = () => {
+                shadowCtx.drawImage(shImg, 0, 0, 1024, 640);
+                redrawLayers();
+            };
+            shImg.onerror = () => {
+                redrawLayers();
+            };
+            shImg.src = `/api/image?type=shadow&id=${s.sample_id}&t=${Date.now()}`;
+        }
+
+        function redrawLayers() {
+            // 1. Vẽ ảnh gốc
+            imgCtx.clearRect(0, 0, 1024, 640);
+            if (currentRawImg.complete && currentRawImg.naturalWidth > 0) {
+                imgCtx.drawImage(currentRawImg, 0, 0, 1024, 640);
+            }
+
+            // 2. Vẽ overlay lane & pothole lên imgCanvas
+            if (document.getElementById('chk-lane').checked && currentLaneImg.complete) {
+                drawContours(currentLaneImg, '#ffff00', 1);
+            }
+            if (document.getElementById('chk-pothole').checked && currentPotholeImg.complete) {
+                drawContours(currentPotholeImg, '#00e676', 2);
+            }
+
+            // 3. Vẽ bóng lên maskCanvas (màu đỏ cam bán trong suốt)
+            maskCtx.clearRect(0, 0, 1024, 640);
+            const shData = shadowCtx.getImageData(0, 0, 1024, 640);
+            const overlayData = maskCtx.createImageData(1024, 640);
+            for (let i = 0; i < shData.data.length; i += 4) {
+                if (shData.data[i] > 128) {
+                    overlayData.data[i] = 255;     // R
+                    overlayData.data[i + 1] = 50;  // G
+                    overlayData.data[i + 2] = 0;   // B
+                    overlayData.data[i + 3] = 160; // Alpha
+                }
+            }
+            maskCtx.putImageData(overlayData, 0, 0);
+        }
+
+        function drawContours(maskImg, color, lineWidth) {
+            let tempC = document.createElement('canvas');
+            tempC.width = 1024;
+            tempC.height = 640;
+            let tempCtx = tempC.getContext('2d');
+            tempCtx.drawImage(maskImg, 0, 0, 1024, 640);
+            let imgData = tempCtx.getImageData(0, 0, 1024, 640).data;
+
+            imgCtx.strokeStyle = color;
+            imgCtx.lineWidth = lineWidth;
+
+            // Tô viền đơn giản
+            for (let y = 1; y < 639; y += 2) {
+                for (let x = 1; x < 1023; x += 2) {
+                    let idx = (y * 1024 + x) * 4;
+                    if (imgData[idx] > 128) {
+                        let isEdge = imgData[idx - 4] < 128 || imgData[idx + 4] < 128 ||
+                                     imgData[((y - 1) * 1024 + x) * 4] < 128 || imgData[((y + 1) * 1024 + x) * 4] < 128;
+                        if (isEdge) {
+                            imgCtx.fillStyle = color;
+                            imgCtx.fillRect(x, y, 2, 2);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tương tác vẽ trên Canvas
+        function getCanvasPos(e) {
+            const rect = drawCanvas.getBoundingClientRect();
+            return {
+                x: Math.round((e.clientX - rect.left) * (1024 / rect.width)),
+                y: Math.round((e.clientY - rect.top) * (640 / rect.height))
+            };
+        }
+
+        drawCanvas.onmousedown = (e) => {
+            const pos = getCanvasPos(e);
+            if (mode === 'brush' || mode === 'eraser') {
+                isDrawing = true;
+                drawBrush(pos.x, pos.y);
+            } else if (mode === 'polygon') {
+                if (e.button === 2) {
+                    // Chuột phải: Hoàn thành polygon
+                    finishPolygon();
+                } else {
+                    polyPoints.push(pos);
+                    renderPolygon();
+                }
+            }
+        };
+
+        drawCanvas.oncontextmenu = (e) => {
+            e.preventDefault();
+            if (mode === 'polygon' && polyPoints.length >= 3) {
+                finishPolygon();
+            }
+        };
+
+        drawCanvas.onmousemove = (e) => {
+            const pos = getCanvasPos(e);
+            if (isDrawing && (mode === 'brush' || mode === 'eraser')) {
+                drawBrush(pos.x, pos.y);
+            } else if (mode === 'polygon' && polyPoints.length > 0) {
+                renderPolygon(pos);
+            }
+        };
+
+        window.onmouseup = () => {
+            if (isDrawing) {
+                isDrawing = false;
+                redrawLayers();
+            }
+        };
+
+        function drawBrush(x, y) {
+            const size = parseInt(document.getElementById('brush-size').value);
+            shadowCtx.save();
+            if (mode === 'eraser') {
+                shadowCtx.globalCompositeOperation = 'destination-out';
+                shadowCtx.fillStyle = '#000';
+            } else {
+                shadowCtx.globalCompositeOperation = 'source-over';
+                shadowCtx.fillStyle = '#fff';
+            }
+            shadowCtx.beginPath();
+            shadowCtx.arc(x, y, size / 2, 0, Math.PI * 2);
+            shadowCtx.fill();
+            shadowCtx.restore();
+            redrawLayers();
+        }
+
+        function renderPolygon(currPos = null) {
+            drawCtx.clearRect(0, 0, 1024, 640);
+            if (polyPoints.length === 0) return;
+
+            drawCtx.strokeStyle = '#00e5ff';
+            drawCtx.fillStyle = 'rgba(0, 229, 255, 0.25)';
+            drawCtx.lineWidth = 2;
+
+            drawCtx.beginPath();
+            drawCtx.moveTo(polyPoints[0].x, polyPoints[0].y);
+            for (let i = 1; i < polyPoints.length; i++) {
+                drawCtx.lineTo(polyPoints[i].x, polyPoints[i].y);
+            }
+            if (currPos) {
+                drawCtx.lineTo(currPos.x, currPos.y);
+            }
+            drawCtx.stroke();
+
+            // Vẽ điểm mút
+            polyPoints.forEach((p, idx) => {
+                drawCtx.fillStyle = idx === 0 ? '#ffeb3b' : '#00e5ff';
+                drawCtx.beginPath();
+                drawCtx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                drawCtx.fill();
+            });
+        }
+
+        function finishPolygon() {
+            if (polyPoints.length < 3) return;
+            shadowCtx.save();
+            shadowCtx.globalCompositeOperation = 'source-over';
+            shadowCtx.fillStyle = '#fff';
+            shadowCtx.beginPath();
+            shadowCtx.moveTo(polyPoints[0].x, polyPoints[0].y);
+            for (let i = 1; i < polyPoints.length; i++) {
+                shadowCtx.lineTo(polyPoints[i].x, polyPoints[i].y);
+            }
+            shadowCtx.closePath();
+            shadowCtx.fill();
+            shadowCtx.restore();
+
+            polyPoints = [];
+            drawCtx.clearRect(0, 0, 1024, 640);
+            redrawLayers();
+        }
+
+        function clearCurrentMask() {
+            if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ vùng bóng của ảnh này?')) return;
+            shadowCtx.clearRect(0, 0, 1024, 640);
+            polyPoints = [];
+            drawCtx.clearRect(0, 0, 1024, 640);
+            redrawLayers();
+        }
+
+        function prevSample() {
+            if (currentIndex > 0) loadSample(currentIndex - 1);
+        }
+
+        function nextSample() {
+            if (currentIndex < samples.length - 1) loadSample(currentIndex + 1);
+        }
+
+        // Lưu mask lên server
+        function saveMask() {
+            if (currentIndex < 0) return;
+            const s = samples[currentIndex];
+            const dataUrl = shadowCanvas.toDataURL('image/png');
+
+            fetch('/api/save_mask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sample_id: s.sample_id,
+                    mask_base64: dataUrl
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'ok') {
+                    s.has_shadow_file = data.has_shadow;
+                    renderSampleList();
+                    // Hiệu ứng thông báo ngắn
+                    const title = document.getElementById('sample-title');
+                    const orig = title.innerText;
+                    title.innerText = '✔ ĐÃ LƯU MẶT NẠ BÓNG THÀNH CÔNG!';
+                    title.style.color = '#00e676';
+                    setTimeout(() => {
+                        title.innerText = orig;
+                        title.style.color = '#fff';
+                    }, 1200);
+                } else {
+                    alert('Lỗi khi lưu: ' + data.message);
+                }
+            })
+            .catch(err => alert('Lỗi kết nối máy chủ: ' + err));
+        }
+
+        // Phím tắt
+        window.onkeydown = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                saveMask();
+            } else if (e.key === 'b' || e.key === 'B') {
+                setMode('brush');
+            } else if (e.key === 'e' || e.key === 'E') {
+                setMode('eraser');
+            } else if (e.key === 'p' || e.key === 'P') {
+                setMode('polygon');
+            } else if (e.key === 'z' || e.key === 'Z') {
+                if (mode === 'polygon' && polyPoints.length > 0) {
+                    polyPoints.pop();
+                    renderPolygon();
+                }
+            } else if (e.key === 'ArrowLeft') {
+                prevSample();
+            } else if (e.key === 'ArrowRight') {
+                nextSample();
+            }
+        };
+    </script>
+</body>
+</html>
+"""
+
+class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        url = urllib.parse.urlparse(self.path)
+        
+        if url.path in ["/", "/index.html"]:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(HTML_PAGE.encode("utf-8"))
+            return
+
+        elif url.path == "/api/samples":
+            df = pd.read_csv(METADATA_CSV)
+            eval_potholes = df[(df["split"] == "eval") & (df["has_pothole"] == True)]
+            
+            samples = []
+            for _, row in eval_potholes.iterrows():
+                sid = row["sample_id"]
+                mask_file = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+                has_file = False
+                if mask_file.exists():
+                    img = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE)
+                    if img is not None and np.count_nonzero(img) > 0:
+                        has_file = True
+
+                samples.append({
+                    "sample_id": sid,
+                    "state": row["state"],
+                    "route": str(row["route"]),
+                    "pothole_count": int(row["pothole_count"]),
+                    "has_shadow_file": has_file
+                })
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(samples).encode("utf-8"))
+            return
+
+        elif url.path == "/api/image":
+            query = urllib.parse.parse_qs(url.query)
+            img_type = query.get("type", ["raw"])[0]
+            sid = query.get("id", [""])[0]
+
+            df = pd.read_csv(METADATA_CSV)
+            match = df[df["sample_id"] == sid]
+            if match.empty:
+                self.send_error(404, "Sample not found")
+                return
+
+            row = match.iloc[0]
+            if img_type == "raw":
+                fpath = WORKSPACE_DIR / row["raw_rel_path"]
+            elif img_type == "lane":
+                fpath = WORKSPACE_DIR / row["lane_rel_path"]
+            elif img_type == "pothole":
+                fpath = WORKSPACE_DIR / row["pothole_rel_path"]
+            elif img_type == "shadow":
+                fpath = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+            else:
+                self.send_error(400, "Invalid type")
+                return
+
+            if not fpath.exists():
+                self.send_error(404, "File not found")
+                return
+
+            ext = fpath.suffix.lower()
+            mime = "image/png" if ext == ".png" else "image/jpeg"
+            with open(fpath, "rb") as f:
+                data = f.read()
+
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        super().do_GET()
+
+    def do_POST(self):
+        if self.path == "/api/save_mask":
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length).decode("utf-8")
+            data = json.loads(body)
+
+            sid = data.get("sample_id")
+            b64_data = data.get("mask_base64", "")
+
+            if not sid or not b64_data:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": "error", "message": "Missing params"}).encode("utf-8"))
+                return
+
+            # Giải mã base64
+            header, encoded = b64_data.split(",", 1)
+            img_bytes = base64.b64decode(encoded)
+            nparr = np.frombuffer(img_bytes, np.uint8)
+            img = cv2.imdecode(nparr, cv2.IMREAD_UNCHANGED)
+
+            # Lấy alpha channel hoặc grayscale để lưu mask nhị phân (0 hoặc 255)
+            if img.shape[-1] == 4:
+                mask = img[:, :, 3] # Alpha channel
+            else:
+                mask = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+            binary_mask = ((mask > 10).astype(np.uint8)) * 255
+
+            dest_path = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+            cv2.imwrite(str(dest_path), binary_mask)
+
+            has_shadow = bool(np.count_nonzero(binary_mask) > 0)
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "ok", "has_shadow": has_shadow}).encode("utf-8"))
+            return
+
+        self.send_error(404)
+
+def run():
+    socketserver.TCPServer.allow_reuse_address = True
+    with socketserver.TCPServer(("", PORT), AnnotatorHandler) as httpd:
+        print(f"[*] Shadow Annotator Web UI đang chạy tại: http://localhost:{PORT}")
+        print("[*] Nhấn Ctrl+C để dừng server.")
+        httpd.serve_forever()
+
+if __name__ == "__main__":
+    run()
