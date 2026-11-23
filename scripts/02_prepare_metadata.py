@@ -148,7 +148,7 @@ def split_by_route(df: pd.DataFrame, dev_ratio: float = 0.7):
 
 def main():
     parser = argparse.ArgumentParser(description="Tạo file metadata.csv tổng hợp và chia tập Dev/Eval")
-    parser.add_argument("--dev-ratio", type=float, default=0.7, help="Tỷ lệ tập Dev (mặc định 0.7 = 70% Dev, 30% Eval)")
+    parser.add_argument("--dev-ratio", type=float, default=0.7, help="Tỷ lệ tập Dev (mặc định 0.7 = 70%% Dev, 30%% Eval)")
     args = parser.parse_args()
 
     if not RAW_DATASET_DIR.exists():

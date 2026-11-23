@@ -14,3 +14,7 @@ data/eval_stratified_preview/
 # GIỮ LẠI metadata và nhãn bóng tự gán trên Git
 !data/metadata.csv
 !data/shadow_masks/
+
+SOURCES.txt
+top_level.txt
+PKG-INFO
