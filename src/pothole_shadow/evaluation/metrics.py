@@ -28,7 +28,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from .postprocess import as_bool
+from ..core.postprocess import as_bool
 
 NAN = float("nan")
 
