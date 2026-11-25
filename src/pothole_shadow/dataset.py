@@ -126,6 +126,12 @@ class RoadDataset:
             if sh_path.exists():
                 sh_img = cv2.imread(str(sh_path), cv2.IMREAD_GRAYSCALE)
                 if sh_img is not None:
+                    if sh_img.shape != lane_mask.shape:
+                        sh_img = cv2.resize(
+                            sh_img,
+                            (lane_mask.shape[1], lane_mask.shape[0]),
+                            interpolation=cv2.INTER_NEAREST,
+                        )
                     shadow_mask = ((sh_img > 0).astype(np.uint8)) * 255
 
         shadow_tier = str(row["shadow_tier"]) if pd.notna(row.get("shadow_tier")) and row.get("shadow_tier") else None

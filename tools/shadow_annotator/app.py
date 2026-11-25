@@ -599,6 +599,21 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
 
             binary_mask = ((gray > 50).astype(np.uint8)) * 255
 
+            # Đồng bộ kích thước về đúng ảnh gốc/lane của sample (tránh lệch 640x1024 với ảnh 630x1024)
+            if METADATA_CSV.exists():
+                df = pd.read_csv(METADATA_CSV)
+                match = df[df["sample_id"] == sid]
+                if not match.empty:
+                    ref_path = WORKSPACE_DIR / match.iloc[0]["lane_rel_path"]
+                    if ref_path.exists():
+                        ref_img = cv2.imread(str(ref_path), cv2.IMREAD_GRAYSCALE)
+                        if ref_img is not None and binary_mask.shape != ref_img.shape:
+                            binary_mask = cv2.resize(
+                                binary_mask,
+                                (ref_img.shape[1], ref_img.shape[0]),
+                                interpolation=cv2.INTER_NEAREST,
+                            )
+
             dest_path = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
             cv2.imwrite(str(dest_path), binary_mask)
 
