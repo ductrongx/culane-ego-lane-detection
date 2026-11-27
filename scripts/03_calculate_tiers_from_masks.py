@@ -8,16 +8,31 @@ DATA_DIR = WORKSPACE_DIR / "data"
 METADATA_CSV = DATA_DIR / "metadata.csv"
 SHADOW_MASKS_DIR = DATA_DIR / "shadow_masks"
 
+ANNOTATED_SPLITS = ("eval", "extra")  # extra: mẫu bổ sung từ scripts/04_collect_additional_shadow_samples.py
+
+
+def shadow_mask_path(row) -> Path:
+    """Mẫu DNIT gốc: data/shadow_masks/<id>_SHADOW.png.
+    Mẫu bổ sung (split='extra'): cùng thư mục ảnh RAW, data/additional_shadow_samples/<id>/<id>_SHADOW.png."""
+    sid = row["sample_id"]
+    if str(row.get("split", "")) == "extra":
+        return (WORKSPACE_DIR / row["raw_rel_path"]).parent / f"{sid}_SHADOW.png"
+    return SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+
+
 def update_stratification():
+    import sys
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if not METADATA_CSV.exists():
         print(f"[!] Không tìm thấy: {METADATA_CSV}")
         return
 
     df = pd.read_csv(METADATA_CSV)
-    eval_pothole_mask = (df["split"] == "eval") & (df["has_pothole"] == True)
+    eval_pothole_mask = (df["split"].isin(ANNOTATED_SPLITS)) & (df["has_pothole"] == True)
     eval_indices = df[eval_pothole_mask].index
 
-    print(f"[*] Bắt đầu tính toán phân tầng cho {len(eval_indices)} ảnh Eval dựa trên mặt nạ bóng đã gán...")
+    print(f"[*] Bắt đầu tính toán phân tầng cho {len(eval_indices)} ảnh (eval + extra) dựa trên mặt nạ bóng đã gán...")
 
     # Khởi tạo cột
     if "shadow_ratio_percent" not in df.columns:
@@ -39,10 +54,14 @@ def update_stratification():
 
         lane_path = WORKSPACE_DIR / row["lane_rel_path"]
         pothole_path = WORKSPACE_DIR / row["pothole_rel_path"]
-        shadow_path = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+        shadow_path = shadow_mask_path(row)
+        shadow_rel = shadow_path.relative_to(WORKSPACE_DIR).as_posix()
 
         lane_mask = cv2.imread(str(lane_path), cv2.IMREAD_GRAYSCALE)
         pothole_mask = cv2.imread(str(pothole_path), cv2.IMREAD_GRAYSCALE)
+        if lane_mask is not None and str(row["split"]) == "extra":
+            # cập nhật lại số pixel mặt đường (LANE của mẫu bổ sung có thể đã được sửa tay)
+            df.at[idx, "lane_pixels"] = int(np.count_nonzero(lane_mask > 0))
 
         road_pixels = np.count_nonzero(lane_mask > 0) if lane_mask is not None else 0
 
@@ -81,21 +100,24 @@ def update_stratification():
             df.at[idx, "shadow_ratio_percent"] = round(shadow_ratio, 2)
             df.at[idx, "shadow_overlaps_pothole"] = has_overlap
             df.at[idx, "shadow_tier"] = tier
-            df.at[idx, "shadow_rel_path"] = f"data/shadow_masks/{sid}_SHADOW.png"
+            df.at[idx, "shadow_rel_path"] = shadow_rel
         else:
             # Không có bóng hoặc tỉ lệ = 0% -> Tier 1
             df.at[idx, "shadow_ratio_percent"] = 0.0
             df.at[idx, "shadow_overlaps_pothole"] = False
             df.at[idx, "shadow_tier"] = "tier_1"
-            df.at[idx, "shadow_rel_path"] = f"data/shadow_masks/{sid}_SHADOW.png" if has_shadow_file else ""
+            df.at[idx, "shadow_rel_path"] = shadow_rel if has_shadow_file else ""
             count_t1 += 1
 
     df.to_csv(METADATA_CSV, index=False, encoding="utf-8")
     print(f"\n[+] Cập nhật thành công {METADATA_CSV}!")
-    print("\n--- BÁO CÁO PHÂN TẦNG HIỆN TẠI (171 ẢNH EVAL) ---")
+    print("\n--- BÁO CÁO PHÂN TẦNG HIỆN TẠI (EVAL + EXTRA) ---")
     print(f"  • Tier 1 (Nhẹ / Không bóng): {count_t1} ảnh")
     print(f"  • Tier 2 (Vừa, ổ gà ngoài sáng): {count_t2} ảnh")
     print(f"  • Tier 3 (Nặng / bóng đè ổ gà): {count_t3} ảnh")
+    sub = df.loc[eval_indices]
+    print("\n  Chi tiết theo split:")
+    print(sub.groupby("split")["shadow_tier"].value_counts().unstack(fill_value=0).to_string())
 
 if __name__ == "__main__":
     update_stratification()
