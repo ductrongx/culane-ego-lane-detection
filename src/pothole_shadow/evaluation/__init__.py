@@ -17,6 +17,7 @@ from .metrics import (
     shadow_fp_rate,
 )
 from .shadow_estimator import estimate_shadow_mask, stratify_shadow_sample
+from .runner import ensure_mask_shape, evaluate_methods, pothole_darkness, summarize_by_group
 
 __all__ = [
     "aggregate",
@@ -27,14 +28,18 @@ __all__ = [
     "damage_error",
     "damage_percent",
     "dice",
+    "ensure_mask_shape",
     "evaluate",
+    "evaluate_methods",
     "hausdorff",
     "iou",
     "mcc",
     "object_metrics",
     "pixel_metrics",
+    "pothole_darkness",
     "scores_from_counts",
     "shadow_fp_rate",
     "estimate_shadow_mask",
     "stratify_shadow_sample",
+    "summarize_by_group",
 ]
