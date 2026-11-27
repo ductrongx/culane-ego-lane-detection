@@ -73,6 +73,10 @@ def update_stratification():
         if has_shadow_file:
             shadow_mask = cv2.imread(str(shadow_path), cv2.IMREAD_GRAYSCALE)
             if shadow_mask is not None:
+                # Đảm bảo kích thước shadow_mask khớp với lane_mask/pothole_mask nếu có lệch (do độ phân giải dataset)
+                if lane_mask is not None and shadow_mask.shape != lane_mask.shape:
+                    shadow_mask = cv2.resize(shadow_mask, (lane_mask.shape[1], lane_mask.shape[0]), interpolation=cv2.INTER_NEAREST)
+                
                 # Chỉ tính vùng bóng NẰM TRONG MẶT ĐƯỜNG (LANE)
                 shadow_in_road = (shadow_mask > 0) & (lane_mask > 0) if lane_mask is not None else (shadow_mask > 0)
                 shadow_pixels = int(np.count_nonzero(shadow_in_road))

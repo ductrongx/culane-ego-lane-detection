@@ -699,10 +699,17 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
 
             binary_mask = ((gray > 50).astype(np.uint8)) * 255
 
-            # Canvas luôn là 1024x640 -> đưa mask về đúng kích thước ảnh gốc (vd. mẫu bổ sung 640x640)
-            W, H = int(row["width"]), int(row["height"])
-            if binary_mask.shape[:2] != (H, W):
-                binary_mask = cv2.resize(binary_mask, (W, H), interpolation=cv2.INTER_NEAREST)
+            # Canvas luôn là 1024x640 -> đồng bộ kích thước về đúng ảnh gốc/lane của sample (vd. 630x1024 hoặc mẫu bổ sung)
+            target_w, target_h = int(row["width"]), int(row["height"])
+            ref_rel = row.get("lane_rel_path", "")
+            if ref_rel:
+                ref_path = WORKSPACE_DIR / ref_rel
+                if ref_path.exists():
+                    ref_img = cv2.imread(str(ref_path), cv2.IMREAD_GRAYSCALE)
+                    if ref_img is not None:
+                        target_h, target_w = ref_img.shape[:2]
+            if binary_mask.shape[:2] != (target_h, target_w):
+                binary_mask = cv2.resize(binary_mask, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
 
             dest_path = mask_path(row, layer)
             dest_path.parent.mkdir(parents=True, exist_ok=True)
