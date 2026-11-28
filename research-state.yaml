@@ -1,0 +1,25 @@
+project: shadow-robust-pothole-segmentation
+question: >
+  Phân đoạn ổ gà bằng xử lý ảnh truyền thống (kết cấu σ_W) có bền với bóng đổ không,
+  và cơ chế nào làm nó gãy?
+branch: research/autoresearch
+data_note: >
+  data/metadata.csv trong working tree của người dùng bị mất 50 mẫu extra; thí nghiệm dùng
+  data/metadata_full.csv (= HEAD của main lúc bắt đầu).
+metric:
+  primary: micro_f1 (pixel), kèm micro_shadow_fp_rate và micro_recall
+  tuning_set: dev (99 ảnh = mỗi ảnh thứ 4 của dev tier_1 có ổ gà)
+  eval_set: eval + extra tier_2/3 (bóng thật, 22 ảnh) — chưa chạy
+baseline: {B2_adaptive_local_dev_f1: 0.172, P_log_w31_dev_f1: 0.208}
+hypotheses:
+  H1: {status: partially_refuted, summary: "log/homomorphic giúp nhưng không bất biến dưới bóng có mép"}
+  H1.1: {status: confirmed, summary: "gãy do mép bóng sắc; tối đều thì P_log gần như bất biến"}
+  H2: {status: next, summary: "triệt mép bóng: high-pass σ nhỏ + opening, hoặc loại mép bóng theo sắc độ (log-chroma)"}
+trajectory:
+  - {id: run001, hyp: H0, change: "P variants on dev no-shadow", best: "P_log_w31 F1 .208 vs B2 .172"}
+  - {id: run002, hyp: H1, change: "synthetic shadow k sweep", result: "P_log F1 .208→.078 @k=.6"}
+  - {id: run003, hyp: H1.1, change: "uniform vs edge softness @k=.4", result: "uniform .193; edge0 .027; edge48 .148"}
+next_actions:
+  - H2 protocol + run (edge suppression)
+  - chạy P tốt nhất trên bóng thật (eval+extra tier_2/3)
+  - report to_human/

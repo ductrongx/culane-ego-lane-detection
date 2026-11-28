@@ -1,0 +1,4 @@
+# Research log
+- 2026-11-28 — Bootstrap từ plan có sẵn (docs/TOPIC.md, docs/proposed_method_theory.md). Tạo nhánh research/autoresearch, viết P (src/pothole_shadow/proposed/texture_seg.py).
+- 2026-11-28 — H1 (E3+E4 tổng hợp): log giúp một phần, dự đoán "phẳng tới k=.3" bị bác bỏ.
+- 2026-11-28 — H1.1: xác nhận mép bóng là cơ chế gãy. Hướng: DEEPEN → H2 triệt mép bóng.
