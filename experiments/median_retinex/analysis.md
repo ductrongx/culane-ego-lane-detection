@@ -22,3 +22,23 @@
   nghi do góc/khúc hẹp của mảng bóng nhỏ hơn k/2. EXPLORATORY, cần xem ảnh.
 - Bất thường: P_med15 ở edge0 (.173) > noshadow (.151). Chưa giải thích — có thể vì Otsu; KHÔNG diễn giải thêm khi chưa kiểm tra.
 - Bóng lá lốm đốm KHÔNG được median giải quyết (đúng lý thuyết: đốm < k/2 bị coi là chi tiết) → cần hướng B (sắc độ).
+
+## Chẩn đoán edge0 (EXPLORATORY) — `code/diagnose_edge0.py`, `code/plot_edge0_cases.py`, `to_human/figs/hm1_edge0_cases.png`
+
+| k_med | cond | ngưỡng Otsu hiệu dụng (σ_W) | % FP nằm trong dải ±15px quanh viền bóng (dải = 34% mặt đường) |
+|---|---|---|---|
+| 31 | noshadow | .059 | 34% |
+| 31 | edge4 | .070 | 71% |
+| 31 | edge0 | **.109** | **92%** |
+| 15 | noshadow | .043 | 34% |
+| 15 | edge4 | .045 | 41% |
+| 15 | edge0 | .062 | 70% |
+
+1. Median KHÔNG giữ được viền sắc ở chỗ CONG và đốm bóng nhỏ hơn k/2 (median vuông bo tròn góc) → phần dư
+   là một đường mảnh bám theo viền → σ_W thành dải sáng. Viền mềm thì sai lệch ở góc nhỏ (ramp) nên ít hại.
+2. Dải viền đó đẩy ngưỡng Otsu lên: med31 edge0 → .109 > σ_W ổ gà (~.10) → ổ gà bị bỏ sót (TP 678k → 305k).
+3. "Điểm lạ" med15 edge0 > noshadow là ẢO do Otsu: ngưỡng không bóng của med15 quá thấp (.043, tô cả mảng
+   đường lành — ca idx 44 F1 .03); viền bóng vô tình đẩy ngưỡng lên (.062) → FP giảm một nửa → F1 tăng. Không phải bền hơn.
+
+⇒ Bài học phương pháp: khi so các bước khử chiếu sáng mà vẫn dùng Otsu, kết quả bị trộn với hành vi của ngưỡng.
+Muốn cô lập bước ②, phải dùng ngưỡng cố định/tương đối đã chọn trên TUNE.

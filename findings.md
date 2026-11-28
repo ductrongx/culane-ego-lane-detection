@@ -16,6 +16,7 @@
 - Homomorphic chỉ có ích khi bề rộng mép ≳ σ lọc → bóng thật (mép hẹp) gần như không được lợi.
 
 ## Lessons and Constraints
+- Otsu làm nhiễu so sánh: viền bóng đẩy ngưỡng Otsu lên/xuống, nên một bước khử chiếu sáng có thể trông tốt/xấu chỉ vì ngưỡng đổi (H-M1: med15 'tốt lên' dưới bóng là ảo). So sánh bước ② phải dùng ngưỡng cố định chọn trên TUNE.
 - Đừng dùng F1 một mình khi bóng đè sát ổ gà: phương pháp tô cả mảng bóng (B3) được F1 cao giả. Luôn báo kèm shadow_fp_rate.
 - data/metadata.csv của người dùng thiếu 50 mẫu extra → dùng data/metadata_full.csv.
 - 1 lần chạy 99 ảnh × 3 phương pháp × 1 điều kiện ≈ 40 s.
