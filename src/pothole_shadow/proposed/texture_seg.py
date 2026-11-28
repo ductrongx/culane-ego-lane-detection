@@ -80,6 +80,20 @@ def row_relative(sw: np.ndarray, valid: np.ndarray, smooth: float = 10.0, min_px
     return sw / np.maximum(med, 1e-6)[:, None]
 
 
+def remove_illumination(blurred: np.ndarray, illum: str, sigma: float = 30.0, gamma_l: float = 0.5,
+                        gamma_h: float = 1.5, median_k: int = 31) -> np.ndarray:
+    """Bước ② của P: trả ảnh đã khử chiếu sáng theo `illum` (none / log / homomorphic / median)."""
+    if illum == "none":
+        return blurred.astype(np.float32)
+    if illum == "log":
+        return log_intensity(blurred)
+    if illum == "homomorphic":
+        return homomorphic_spatial(log_intensity(blurred), sigma, gamma_l, gamma_h)
+    if illum == "median":
+        return median_retinex(blurred, median_k)
+    raise ValueError(f"illum không hợp lệ: {illum}")
+
+
 def texture_segment(
     image_rgb: np.ndarray,
     lane_mask: np.ndarray,
@@ -110,16 +124,7 @@ def texture_segment(
       ④ hậu xử lý chung (mở/đóng/cắt LANE/bỏ vùng nhỏ).
     """
     gray, blurred, road = preprocess_gray(image_rgb, lane_mask, blur_ksize)
-    if illum == "none":
-        feat_in = blurred.astype(np.float32)
-    elif illum == "log":
-        feat_in = log_intensity(blurred)
-    elif illum == "homomorphic":
-        feat_in = homomorphic_spatial(log_intensity(blurred), sigma, gamma_l, gamma_h)
-    elif illum == "median":
-        feat_in = median_retinex(blurred, median_k)
-    else:
-        raise ValueError(f"illum không hợp lệ: {illum}")
+    feat_in = remove_illumination(blurred, illum, sigma, gamma_l, gamma_h, median_k)
 
     sw = local_std(feat_in, road, win)
     vals = sw[road]
