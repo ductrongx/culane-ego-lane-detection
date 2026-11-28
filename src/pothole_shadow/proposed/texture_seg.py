@@ -120,7 +120,8 @@ def texture_segment(
       ③ σ_W cửa sổ `win` trên ảnh đã khử, rồi Otsu trên σ_W của mặt đường: σ_W > t → ổ gà,
          nếu độ tách lớp eta < min_eta thì coi như ảnh không có ổ gà;
          hoặc nếu fixed_thr được đặt: σ_W > fixed_thr (bỏ Otsu),
-         hoặc nếu rel_thr được đặt: σ_W / median_hàng(σ_W) > rel_thr (xem row_relative),
+         hoặc nếu rel_thr được đặt: σ_W / median_hàng(σ_W) > rel_thr (xem row_relative);
+         đặt cả fixed_thr lẫn rel_thr ⇒ pixel phải thoả cả hai,
       ④ hậu xử lý chung (mở/đóng/cắt LANE/bỏ vùng nhỏ).
     """
     gray, blurred, road = preprocess_gray(image_rgb, lane_mask, blur_ksize)
@@ -131,10 +132,12 @@ def texture_segment(
     hi = float(np.percentile(vals, 99.5)) if vals.size else 1.0
     sw_u8 = np.clip(sw / max(hi, 1e-6) * 255.0, 0, 255).astype(np.uint8)  # Otsu cần thang 0..255
     t, eta = otsu_threshold(sw_u8[road])
-    if rel_thr is not None:          # nhám hơn mặt đường cùng khoảng cách bao nhiêu lần
-        raw = row_relative(sw, road) > rel_thr
-    elif fixed_thr is not None:      # ngưỡng tuyệt đối trên σ_W gốc, không chuẩn hoá theo ảnh
-        raw = sw > fixed_thr
+    if rel_thr is not None or fixed_thr is not None:   # đặt cả hai ⇒ phải thoả CẢ HAI (AND)
+        raw = road.copy()
+        if rel_thr is not None:      # nhám hơn mặt đường cùng khoảng cách bao nhiêu lần
+            raw &= row_relative(sw, road) > rel_thr
+        if fixed_thr is not None:    # đủ nhám tuyệt đối (σ_W gốc, không chuẩn hoá theo ảnh)
+            raw &= sw > fixed_thr
     else:
         raw = (sw_u8 > t) if eta >= min_eta else np.zeros_like(road)
 
