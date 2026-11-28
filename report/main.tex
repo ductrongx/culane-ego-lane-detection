@@ -1,0 +1,85 @@
+%% ============================================================
+%%  BÁO CÁO BÀI TẬP LỚN – Xử lý ảnh và Thị giác máy tính (121036)
+%%  Biên dịch bằng XeLaTeX (latexmk -xelatex, xem .latexmkrc)
+%% ============================================================
+\documentclass[12pt,a4paper]{article}
+
+%% ------------------------------------------------------------
+%%  1. THÔNG TIN NHÓM  (chỉ cần sửa khối này để cập nhật trang bìa
+%%     + header + metadata PDF)
+%% ------------------------------------------------------------
+% -- Cố định theo đề (thường không cần sửa)
+\newcommand{\tentruong}{Trường Đại học Giao thông vận tải TP. Hồ Chí Minh}
+\newcommand{\tentruonghoa}{TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP. HỒ CHÍ MINH}
+\newcommand{\tentruongngan}{Trường ĐH GTVT TP. Hồ Chí Minh} % dùng ở header
+\newcommand{\tenmonhoc}{Xử lý ảnh và Thị giác máy tính}
+\newcommand{\mamonhoc}{121036}
+
+% -- Sửa theo nhóm
+\newcommand{\khoa}{}  % ví dụ: Khoa Công nghệ thông tin. Để trống = bỏ dòng này
+\newcommand{\detai}{[Tên đề tài: tác vụ + dữ liệu thực tế + thách thức C]}
+\newcommand{\tennhom}{Nhóm XX}
+\newcommand{\lop}{[Lớp học phần]}
+\newcommand{\hocky}{[Học kỳ, năm học]}
+\newcommand{\gvhd}{[Học hàm/học vị. Họ tên giảng viên]}
+\newcommand{\thoigian}{tháng 11 năm 2026}
+\newcommand{\diadiem}{TP. Hồ Chí Minh}
+
+% -- Danh sách thành viên: mỗi dòng "STT & Họ và tên & MSSV \\"
+\newcommand{\dsthanhvien}{%
+  1 & Nguyễn Văn A & 0000000001 \\
+  2 & Trần Thị B    & 0000000002 \\
+  3 & Lê Văn C      & 0000000003 \\
+}
+
+% -- Bật/tắt mục lục (đổi \showtoctrue thành \showtocfalse để tắt)
+\newif\ifshowtoc
+\showtoctrue
+
+%% ------------------------------------------------------------
+%%  2. PREAMBLE (gói, font, header/footer, định dạng)
+%% ------------------------------------------------------------
+\input{preamble}
+
+\begin{document}
+
+%% ------------------------------------------------------------
+%%  3. TRANG BÌA + MỤC LỤC (không tính vào 6–15 trang văn bản)
+%% ------------------------------------------------------------
+\input{sections/00_trang_bia}
+
+\pagenumbering{roman}
+\ifshowtoc
+  \tableofcontents
+  % \listoffigures   % bỏ comment nếu muốn danh mục hình
+  % \listoftables    % bỏ comment nếu muốn danh mục bảng
+  \clearpage
+\fi
+
+%% ------------------------------------------------------------
+%%  4. NỘI DUNG – thứ tự theo "Cấu trúc báo cáo" (Mục 10 của đề)
+%% ------------------------------------------------------------
+\pagenumbering{arabic}
+
+\input{sections/01_dat_van_de}
+\input{sections/02_du_lieu}
+\input{sections/03_cong_trinh_lien_quan}
+\input{sections/04_phan_tich_thach_thuc}
+\input{sections/05_co_so_ly_thuyet}
+\input{sections/06_phuong_phap}
+\input{sections/07_thiet_lap_thuc_nghiem}
+\input{sections/08_ket_qua}
+\input{sections/09_thao_luan}
+\input{sections/10_ket_luan}
+\input{sections/11_phu_luc}
+
+%% ------------------------------------------------------------
+%%  5. TÀI LIỆU THAM KHẢO (IEEE, tối thiểu 5 nguồn)
+%% ------------------------------------------------------------
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Tài liệu tham khảo}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

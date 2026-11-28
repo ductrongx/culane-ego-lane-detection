@@ -1,0 +1,53 @@
+% !TEX root = ../main.tex
+\section{Phân tích thách thức (thí nghiệm E1)}\label{sec:phan-tich-thach-thuc}
+% ĐỀ YÊU CẦU (E1 – Chứng cứ thách thức): chạy BASELINE trên tập đánh giá đã phân tầng;
+%  - chỉ số theo từng mức cường độ C
+%  - >= 3 ảnh ngừng hoạt động tiêu biểu
+%  - lập luận nguyên nhân là C, không phải yếu tố khác (giữ các chiều khó khác gần như cố định giữa các tầng)
+% Không có baseline ngừng hoạt động => thách thức chưa được chứng minh (trục 1).
+
+\subsection{Baseline}\label{sec:baseline-e1}
+\todo{Mô tả pipeline baseline (cách làm thông thường / phương pháp có tài liệu, kèm trích dẫn), tham số dùng.}
+
+\subsection{Kết quả baseline theo tầng}\label{sec:e1-ket-qua}
+\begin{table}[H]
+  \centering
+  \caption{E1: Chỉ số của baseline theo từng tầng cường độ C.}\label{tab:e1}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Tầng} & \textbf{Số ảnh} & \textbf{\todo{Chỉ số 1}} & \textbf{\todo{Chỉ số 2}} \\
+    \midrule
+    Nhẹ        & \todo{N} & -- & -- \\
+    Trung bình & \todo{N} & -- & -- \\
+    Nặng       & \todo{N} & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \hinhanh{0.75\linewidth}{e1_duong_cong.png}
+  \caption{Chỉ số của baseline giảm khi cường độ C tăng.}\label{fig:e1-duong-cong}
+\end{figure}
+
+\subsection{Ảnh ngừng hoạt động tiêu biểu}\label{sec:e1-anh-that-bai}
+% Đặt ảnh vào figures/ với đúng tên file dưới đây (hoặc đổi tên trong \hinhanh).
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.32\textwidth}
+    \centering\hinhanh{\linewidth}{e1_fail1.png}
+    \caption{\todo{mô tả}}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \centering\hinhanh{\linewidth}{e1_fail2.png}
+    \caption{\todo{mô tả}}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\textwidth}
+    \centering\hinhanh{\linewidth}{e1_fail3.png}
+    \caption{\todo{mô tả}}
+  \end{subfigure}
+  \caption{Ba ca baseline ngừng hoạt động tiêu biểu (tầng nặng).}\label{fig:e1-fail}
+\end{figure}
+
+\subsection{Lập luận: nguyên nhân là C}\label{sec:e1-lap-luan}
+\todo{Vì sao nguyên nhân là C mà không phải yếu tố khác: các chiều khó còn lại được giữ gần như cố định giữa các tầng như thế nào; bằng chứng đi kèm.}
