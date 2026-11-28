@@ -1,0 +1,45 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tiến độ nghiên cứu — 2026-11-28</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#222}
+h1{font-size:1.6rem}h2{margin-top:2.2rem;border-bottom:1px solid #ddd}img{max-width:100%;border:1px solid #eee}
+table{border-collapse:collapse;margin:.6rem 0}td,th{border:1px solid #ccc;padding:.25rem .6rem;text-align:right}
+th:first-child,td:first-child{text-align:left}.ok{color:#1a7f37;font-weight:600}.no{color:#c62828;font-weight:600}
+.box{background:#f4f8fb;border-left:4px solid #2e86ab;padding:.6rem 1rem}</style></head><body>
+<h1>Phương pháp P dưới bóng đổ: cái gì thực sự làm nó gãy?</h1>
+<p>Nhánh <code>research/autoresearch</code> · 3 giả thuyết · 99 ảnh dev + bóng nhân tạo</p>
+<div class="box"><b>Tóm tắt:</b> Lấy log giúp σ_W bất biến với ảnh <i>tối đều</i>. Bóng thật làm P gãy vì
+<b>mép bóng sắc</b>: trong miền log, mép là một bước nhảy ln(1/k), là "độ nhám" lớn nhất trên mặt đường, nên Otsu tách
+mép bóng chứ không tách ổ gà. Lọc thông cao σ nhỏ làm mép yếu đi, nhưng phải đánh đổi độ chính xác khi không có bóng.</div>
+
+<h2>1. Đã làm gì</h2>
+<ul><li>Viết P theo <code>docs/proposed_method_theory.md</code>: <code>src/pothole_shadow/proposed/texture_seg.py</code>, có công tắc
+<code>illum = none | log | homomorphic</code> cho ablation E3.</li>
+<li>Không bóng (dev): P_log w=31 đạt F1 <b>.208</b>, so với baseline tốt nhất B2 là .172.</li></ul>
+
+<h2>2. H1 (E3 + E4): log và homomorphic có giữ được F1 dưới bóng không?</h2>
+<img src="figs/e4_k_sweep.png" alt="F1 theo k">
+<p>P_none sụp đúng như dự đoán. <span class="no">P_log/P_homo cũng tụt mạnh</span> (.208 → .078 ở k=.6), nên dự đoán "phẳng tới k=.3" bị bác bỏ.
+B3 trông bền nhưng đó là ảo giác: 87% FP của nó nằm trong bóng, vì nó tô cả mảng bóng.</p>
+
+<h2>3. H1.1: thủ phạm là mép bóng, không phải độ tối</h2>
+<img src="figs/h11_edge.png" alt="F1 theo độ mềm mép">
+<p><span class="ok">Xác nhận.</span> Khi làm tối đều toàn mặt đường (không có mép), P_log vẫn đạt .193. Khi có mép sắc thì còn .027.
+F1 tăng dần theo độ mềm của mép.</p>
+<img src="figs/example_sigma_w.png" alt="ví dụ bản đồ σ_W">
+<p>Hàng trên bên phải: σ_W của P_log sáng rực đúng <b>dọc viền các mảng bóng</b>, và mặt nạ thu được chỉ là các vòng viền bóng.</p>
+
+<h2>4. H2: high-pass σ nhỏ (σ ≈ 3.3 px như lý thuyết gốc)</h2>
+<img src="figs/h2_tradeoff.png" alt="đánh đổi">
+<table><tr><th>method</th><th>không bóng</th><th>bóng k=.4, mép 4px</th><th>mép sắc</th></tr>
+<tr><td>P_log</td><td>.208</td><td>.040</td><td>.027</td></tr><tr><td>P_hp8</td><td>.173</td><td>.095</td><td>.047</td></tr>
+<tr><td>P_hp4</td><td>.151</td><td>.122</td><td>.058</td></tr><tr><td>P_hp2</td><td>.134</td><td>.130</td><td>.069</td></tr></table>
+<p>σ là <b>núm đánh đổi</b>: σ=2 gần như bất biến với bóng mép mềm nhưng mất .07 F1 khi không có bóng. Không có σ nào thắng cả hai điều kiện.</p>
+
+<h2>5. Hướng tiếp theo</h2>
+<ul><li><b>H3:</b> triệt mép bóng không dựa vào tần số. Mép bóng dài, trơn, chỉ đổi độ sáng mà không đổi sắc độ; mép ổ gà ngắn, gồ ghề.
+Cách thử: loại các đường gradient log dài và trơn trước khi chạy Otsu, hoặc dùng log-chromaticity (Finlayson 2006, Maxwell 2019 trong <code>docs/hao.md</code>).</li>
+<li>Chạy biến thể tốt nhất trên <b>bóng thật</b> (eval + extra tier 2/3, 22 ảnh).</li>
+<li>Quan sát thêm: biên LANE/lề đường cũng cho σ_W cao (ảnh ví dụ, cạnh phải), là một nguồn FP chung.</li></ul>
+<p style="color:#777;font-size:.9em">Mọi protocol được commit trước khi có kết quả (xem <code>git log research/autoresearch</code>).
+Thí nghiệm dùng <code>data/metadata_full.csv</code>, vì <code>data/metadata.csv</code> trên máy bạn đang thiếu 50 mẫu extra.</p>
+</body></html>
