@@ -21,7 +21,10 @@ trajectory:
   - {id: run002, hyp: H1, change: "synthetic shadow k sweep", result: "P_log F1 .208→.078 @k=.6"}
   - {id: run004, hyp: H2, change: "high-pass σ sweep", result: "σ=2: noshadow .134 / edge4 .130 / edge0 .069"}
   - {id: run003, hyp: H1.1, change: "uniform vs edge softness @k=.4", result: "uniform .193; edge0 .027; edge48 .148"}
+status_2026_11_28: >
+  12 bước xong trên dev. Cấu hình khoá đề xuất: median15 + ngưỡng kép (r>2 & σ_W>.05).
+  Bản tổng hợp cho nhóm: docs/RESEARCH_NOTES.md.
 next_actions:
-  - H3 protocol + run (non-frequency edge suppression)
-  - chạy P tốt nhất trên bóng thật (eval+extra tier_2/3)
-  - also: lane-boundary/curb σ_W FP (see to_human example)
+  - khoá cấu hình, chạy E1–E4 chính thức trên eval (chờ người dùng đồng ý)
+  - gán nhãn bóng dev / lấy 38 mặt nạ extra còn thiếu
+  - bóng lá: log-chromaticity; bóng quá tối: ε trong log

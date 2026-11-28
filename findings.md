@@ -1,30 +1,28 @@
 # Findings — Shadow-robust pothole segmentation
 
-## Current Understanding
-- **(Cập nhật H-M2, quan trọng nhất)** Khi dùng ngưỡng σ_W cố định thay Otsu: lấy log giữ nguyên recall dưới bóng; mọi thiệt hại
-  do bóng là FP ở viền bóng. Khử chiếu sáng bằng median k=15 gỡ gần hết FP viền: F1 không bóng .265, bóng viền mềm .262,
-  viền sắc .175 (log: .271/.085/.087). Bóng lá lốm đốm vẫn chưa giải quyết (F1 ≤ .09).
-- Một số kết luận cũ dựa trên Otsu (H1 "ổ gà trong bóng bị bỏ sót", H-M1 "điểm lạ") là ảo giác do Otsu đổi ngưỡng.
-- Không bóng (dev): P (σ_W trên ln I, w=31) đạt F1 .208, nhỉnh hơn baseline tốt nhất B2 (.172). Mọi phương pháp vẫn thấp
-  tuyệt đối → dataset khó ngay cả khi không bóng (ổ gà không nhất thiết tối/nhám hơn hẳn).
-- Lấy log là thứ tạo ra bất biến chiếu sáng; lọc đồng hình (σ=30) thêm rất ít (+0.01).
-- **Cơ chế gãy chính là MÉP bóng sắc**, không phải độ tối: làm tối đều toàn mặt đường (k=0.4) thì P_log gần như
-  giữ nguyên F1 (.193); bóng có mép sắc thì F1 còn .027. Mép càng mềm F1 càng hồi phục.
+Bản cho nhóm (đầy đủ, có hình): `docs/RESEARCH_NOTES.md`. File này là bộ nhớ ngắn gọn.
 
-- High-pass σ nhỏ (σ=2, γL=0) gần bất biến với bóng mép mềm (F1 .134→.130) nhưng mất .074 F1 khi không bóng → σ là núm đánh đổi.
+## Current Understanding (sau 12 bước, 2026-11-28)
+- Cấu hình tốt nhất: median k=15 retinex → σ_W (w=31) → (σ_W/median_hàng > 2) AND (σ_W > .05) → hậu xử lý.
+  Dev trộn F1 .241 · dev + bóng giả viền mềm .312 · extra bóng thật .494 (micro; 4/8 ảnh mất ổ gà).
+- Log giữ recall bên trong bóng (với ngưỡng cố định). Thiệt hại do bóng = FP ở viền bóng (σ_W ≈ ln(1/k)/2).
+- Median (giữ viền) gỡ FP viền tốt hơn mọi Gauss high-pass; hỏng ở viền cong / đốm < k/2 → bóng lá chưa giải quyết.
+- Trần σ_W ≈ .25 F1 trên DNIT trộn: chỉ độ nhám-tương-đối và diện tích phân biệt ổ gà; độ tối và hình dạng thì không.
 
 ## Patterns and Insights
-- σ_W cục bộ = "mọi biến thiên trong cửa sổ". Mép bóng là biến thiên lớn nhất trên mặt đường (ln(1/k) ≈ 0.9 ở k=.4),
-  nên Otsu tách "mép bóng" chứ không tách "ổ gà".
-- Chuẩn hoá σ_W theo từng ảnh làm phương pháp bất biến với tối ĐỀU; chỉ tối KHÔNG ĐỀU trong ảnh mới gây hại.
-- Homomorphic chỉ có ích khi bề rộng mép ≳ σ lọc → bóng thật (mép hẹp) gần như không được lợi.
+- Ngưỡng tuyệt đối trả lời "có gì không", ngưỡng tương đối trả lời "ở đâu"; cần cả hai.
+- Mọi ngưỡng chuẩn hoá theo chính ảnh (Otsu, tương đối) đều "luôn tìm thấy gì đó".
+- Ngưỡng độ nhám phụ thuộc miền (đường nhựa DNIT vs đường đất extra).
 
 ## Lessons and Constraints
-- Otsu làm nhiễu so sánh: viền bóng đẩy ngưỡng Otsu lên/xuống, nên một bước khử chiếu sáng có thể trông tốt/xấu chỉ vì ngưỡng đổi (H-M1: med15 'tốt lên' dưới bóng là ảo). So sánh bước ② phải dùng ngưỡng cố định chọn trên TUNE.
-- Đừng dùng F1 một mình khi bóng đè sát ổ gà: phương pháp tô cả mảng bóng (B3) được F1 cao giả. Luôn báo kèm shadow_fp_rate.
-- data/metadata.csv của người dùng thiếu 50 mẫu extra → dùng data/metadata_full.csv.
-- 1 lần chạy 99 ảnh × 3 phương pháp × 1 điều kiện ≈ 40 s.
+- Otsu làm nhiễu so sánh: viền bóng đẩy ngưỡng Otsu lên/xuống. So bước ② phải dùng ngưỡng cố định chọn trên TUNE.
+- Đừng dùng F1 một mình khi bóng đè sát ổ gà (B3 "bền giả"); báo kèm % bóng bị tô nhầm.
+- Precision trên tập trộn ≈ ½ tập chỉ-ảnh-có-ổ-gà; không so chéo hai loại tập.
+- Bóng giả nhân luôn nhiễu với k → không tái hiện điểm gãy "bóng quá tối".
+- dev chưa gán nhãn bóng (tier_1 = mặc định); extra chỉ 12/50 có mặt nạ bóng, mặt nạ thiếu.
+- Dùng data/metadata_full.csv. Một lần chạy 99 ảnh × vài phương pháp ≈ 1–5 phút CPU.
 
 ## Open Questions
-- Triệt mép bóng thế nào mà không xoá ổ gà (cũng có mép)? Mép bóng: dài, trơn, chỉ đổi độ sáng; mép ổ gà: ngắn, gồ ghề, đổi kết cấu.
-- Bóng thật trong eval/extra có mép sắc cỡ nào?
+- Kết quả có giữ trên EVAL (bóng thật, cùng camera)? — bước tiếp theo bắt buộc (E1–E4).
+- Bóng lá: sắc độ có tách được? Bóng quá tối: ε lớn hơn có đỡ?
+- Đặc trưng nào khác loại σ_W vượt được trần .25?
