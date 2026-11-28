@@ -42,31 +42,38 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="dev", help="dev | eval | extra")
     ap.add_argument("--illum", default="log", help="none | log | homomorphic")
+    ap.add_argument("--fixed-thr", type=float, default=None, help="ngưỡng cố định σ_W (vd 0.09) thay cho Otsu")
+    ap.add_argument("--no-potholes", action="store_true", help="chỉ xem ảnh KHÔNG có ổ gà (mọi vùng tô = FP)")
     args = ap.parse_args()
 
-    out_dir = ROOT / "to_human" / "gallery" / args.split
+    name = args.split + ("_nopothole" if args.no_potholes else "") + (f"_thr{args.fixed_thr}" if args.fixed_thr else "")
+    out_dir = ROOT / "to_human" / "gallery" / name
     out_dir.mkdir(parents=True, exist_ok=True)
-    ds = RoadDataset(split=args.split, only_potholes=True, metadata_path=ROOT / "data/metadata_full.csv")
+    ds = RoadDataset(split=args.split, only_potholes=not args.no_potholes, metadata_path=ROOT / "data/metadata_full.csv")
+    idx = [j for j in range(len(ds)) if not (args.no_potholes and bool(ds.df.iloc[j]["has_pothole"]))]
     tiles = []
-    for i, s in enumerate(ds):
+    for i, j in enumerate(idx):
+        s = ds[j]
         rgb = cv2.cvtColor(s.image_bgr, cv2.COLOR_BGR2RGB)
         lane, gt = s.lane_mask > 0, s.pothole_mask > 0
         shadow = (s.shadow_mask > 0) if s.shadow_mask is not None else None
-        pred = texture_segment(rgb, s.lane_mask, illum=args.illum, win=31)
+        pred = texture_segment(rgb, s.lane_mask, illum=args.illum, win=31, fixed_thr=args.fixed_thr)
         m = pixel_metrics(pred, s.pothole_mask, s.lane_mask)
         ov = make_overlay(rgb, pred, gt, lane, shadow)
         h = int(ov.shape[0] * THUMB_W / ov.shape[1])
         cv2.imwrite(str(out_dir / f"{s.sample_id}.jpg"), cv2.cvtColor(cv2.resize(ov, (THUMB_W, h)), cv2.COLOR_RGB2BGR),
                     [cv2.IMWRITE_JPEG_QUALITY, 80])
-        tiles.append((m["f1"], m["precision"], m["recall"], s.shadow_tier or "tier_1", s.sample_id))
+        fp_pct = 100.0 * float(m["fp"]) / max(int(lane.sum()), 1)
+        tiles.append((m["f1"], m["precision"], m["recall"], s.shadow_tier or "tier_1", s.sample_id, fp_pct))
         if i % 50 == 0:
-            print(f"{i}/{len(ds)}", flush=True)
+            print(f"{i}/{len(idx)}", flush=True)
 
-    tiles.sort(key=lambda t: (np.nan_to_num(t[0], nan=-1.0)))
+    # ảnh không ổ gà: F1 vô nghĩa → xếp theo % mặt đường bị tô nhầm, nhiều nhất lên đầu
+    tiles.sort(key=(lambda t: -t[5]) if args.no_potholes else (lambda t: np.nan_to_num(t[0], nan=-1.0)))
     cards = "\n".join(
         f'<figure data-tier="{tier}"><a href="{html.escape(sid)}.jpg"><img loading="lazy" src="{html.escape(sid)}.jpg" alt="{html.escape(sid)}"></a>'
-        f"<figcaption><b>F1 {f1:.2f}</b> · P {p:.2f} · R {r:.2f} · {tier}<br><small>{html.escape(sid)}</small></figcaption></figure>"
-        for f1, p, r, tier, sid in tiles)
+        f"<figcaption><b>F1 {f1:.2f}</b> · P {p:.2f} · R {r:.2f} · FP {fp:.1f}% mặt đường · {tier}<br><small>{html.escape(sid)}</small></figcaption></figure>"
+        for f1, p, r, tier, sid, fp in tiles)
     f1s = np.array([t[0] for t in tiles], float)
     page = f"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gallery P_{args.illum} — {args.split}</title><style>
@@ -75,7 +82,7 @@ body{{font:14px system-ui,sans-serif;margin:1rem;background:#111;color:#eee}}
 figure{{margin:0;background:#1d1d1d;padding:6px;border-radius:6px}}img{{width:100%;display:block}}
 small{{color:#999}}.k span{{padding:1px 6px;border-radius:3px;margin-right:6px}}button{{margin-right:4px}}
 </style></head><body>
-<h1>P_{args.illum} (w=31) trên split <code>{args.split}</code>: {len(tiles)} ảnh có ổ gà</h1>
+<h1>P_{args.illum} (w=31, {"σ_W > " + str(args.fixed_thr) if args.fixed_thr else "Otsu"}) trên <code>{name}</code>: {len(tiles)} ảnh</h1>
 <p>F1 trung vị theo ảnh: <b>{np.nanmedian(f1s):.2f}</b> · ảnh có F1 &lt; 0.1: <b>{int(np.sum(np.nan_to_num(f1s) < 0.1))}</b>.
 Sắp xếp F1 tăng dần (tệ nhất ở đầu). Bấm vào ảnh để xem lớn.</p>
 <p class="k"><span style="background:#00c800">TP tô đúng</span><span style="background:#e61e1e">FP tô nhầm</span>
