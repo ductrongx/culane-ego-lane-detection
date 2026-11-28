@@ -1,0 +1,53 @@
+% !TEX root = ../main.tex
+%% Trang bìa – mọi thông tin lấy từ khối "THÔNG TIN NHÓM" trong main.tex.
+%% Muốn có logo: đặt file figures/logo.png (tự động hiện, không có thì bỏ qua).
+
+\begin{titlepage}
+  \centering
+  \setstretch{1.15}
+
+  {\large\bfseries \tentruonghoa\par}
+  \ifx\khoa\empty\else {\large\bfseries \khoa\par}\fi
+  \vspace{4pt}
+  \rule{0.45\textwidth}{0.6pt}\par
+
+  \vspace{0.8cm}
+  \IfFileExists{figures/logo.png}{\includegraphics[height=3cm]{figures/logo.png}\par}{}
+
+  \vfill
+
+  {\Large\bfseries BÁO CÁO BÀI TẬP LỚN\par}
+  \vspace{8pt}
+  {\large Học phần: \textbf{\tenmonhoc}\par}
+  {\large Mã học phần: \mamonhoc\par}
+
+  \vspace{1.2cm}
+  {\large Đề tài\par}
+  \vspace{4pt}
+  {\LARGE\bfseries \detai\par}
+
+  \vfill
+
+  \begin{tabular}{@{}r@{\hspace{0.6em}}l@{}}
+    \textbf{Giảng viên hướng dẫn:} & \gvhd \\
+    \textbf{Nhóm:}                 & \tennhom \\
+    \textbf{Lớp học phần:}         & \lop \\
+    \textbf{Học kỳ:}               & \hocky \\
+  \end{tabular}
+
+  \vspace{0.8cm}
+
+  {\large\bfseries Danh sách thành viên\par}
+  \vspace{4pt}
+  \begin{tabular}{@{}c l c@{}}
+    \toprule
+    \textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} \\
+    \midrule
+    \dsthanhvien
+    \bottomrule
+  \end{tabular}
+
+  \vfill
+
+  {\diadiem, \thoigian\par}
+\end{titlepage}
