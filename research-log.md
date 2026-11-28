@@ -8,3 +8,4 @@
 - 2026-11-28 — H-R1: độ nhám tương đối theo hàng: F1 (ảnh có ổ gà) .303 tốt nhất; nhưng 0% ảnh không ổ gà sạch — ngưỡng tương đối luôn tìm thấy gì đó.
 - 2026-11-28 — H-M1: median retinex k=31: không bóng .182, bóng mép 4px .191 (vượt mọi Gauss high-pass); mép sắc còn gãy với k=31; bóng lá chưa giải quyết.
 - 2026-11-28 — H-M1 chẩn đoán: median hỏng ở viền sắc cong/đốm < k/2; điểm lạ med15 là do Otsu đổi ngưỡng. Bài học: so bước ② với ngưỡng cố định.
+- 2026-11-28 — H-M2: ngưỡng cố định thay Otsu. 4/4 dự đoán đúng. med15: .265/.262/.175; recall không đổi dưới bóng → H1 'bỏ sót' là do Otsu.
