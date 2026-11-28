@@ -12,3 +12,7 @@
 - 2026-11-28 — H-X1 bóng thật extra: med15 & hp2 > log về hướng; nhưng lệch miền (đường đất, cận cảnh) + mặt nạ bóng thiếu → không có số sạch.
 - 2026-11-28 — H-D1 ngưỡng kép (r>2 & σ_W>.05, median15): dev trộn F1 .241 (tốt nhất), extra .264→.494; nhưng 4/8 ảnh extra mất ổ gà nhỏ; ảnh sạch chỉ 4%.
 - 2026-11-28 — H-V1 lọc vùng: âm tính phần lớn. Ổ gà không tối hơn/không đặc hơn vùng sai; chỉ độ nhám-so-với-vành tách được. DNIT F1 .250 (+.009). Trần σ_W ≈ .25.
+
+## 2026-11-28 — H-G1: tham số homomorphic đúng như proposed_method_theory.md
+- Tài liệu của người khác (docs/proposed_method_theory.md) đã được cài hết trong 12 bước. Chỉ còn bộ tham số (σ≈3.3, γL=.5, γH=1.5) là chưa đo.
+- Kết quả: γL=.5 làm F1 dưới viền mềm rơi từ .241 xuống .084 (37% vùng bóng bị tô). Đặt γL=0 sẽ sửa được. med15 vẫn tốt nhất.

@@ -15,6 +15,7 @@ hypotheses:
   H1: {status: partially_refuted, summary: "log/homomorphic giúp nhưng không bất biến dưới bóng có mép"}
   H1.1: {status: confirmed, summary: "gãy do mép bóng sắc; tối đều thì P_log gần như bất biến"}
   H2: {status: confirmed_with_tradeoff, summary: "high-pass σ=2 gần bất biến ở mép 4px (.134→.130) nhưng mất .074 F1 khi không bóng"}
+  H-G1: {status: confirmed, summary: "γL>0 (như tài liệu) đưa viền bóng quay lại σ_W: edge4 .241→.084; dùng γL=0"}
   H3: {status: next, summary: "triệt mép bóng không dựa vào tần số: đường gradient log dài-trơn, hoặc log-chromaticity"}
 trajectory:
   - {id: run001, hyp: H0, change: "P variants on dev no-shadow", best: "P_log_w31 F1 .208 vs B2 .172"}
