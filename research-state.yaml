@@ -14,12 +14,14 @@ baseline: {B2_adaptive_local_dev_f1: 0.172, P_log_w31_dev_f1: 0.208}
 hypotheses:
   H1: {status: partially_refuted, summary: "log/homomorphic giúp nhưng không bất biến dưới bóng có mép"}
   H1.1: {status: confirmed, summary: "gãy do mép bóng sắc; tối đều thì P_log gần như bất biến"}
-  H2: {status: next, summary: "triệt mép bóng: high-pass σ nhỏ + opening, hoặc loại mép bóng theo sắc độ (log-chroma)"}
+  H2: {status: confirmed_with_tradeoff, summary: "high-pass σ=2 gần bất biến ở mép 4px (.134→.130) nhưng mất .074 F1 khi không bóng"}
+  H3: {status: next, summary: "triệt mép bóng không dựa vào tần số: đường gradient log dài-trơn, hoặc log-chromaticity"}
 trajectory:
   - {id: run001, hyp: H0, change: "P variants on dev no-shadow", best: "P_log_w31 F1 .208 vs B2 .172"}
   - {id: run002, hyp: H1, change: "synthetic shadow k sweep", result: "P_log F1 .208→.078 @k=.6"}
+  - {id: run004, hyp: H2, change: "high-pass σ sweep", result: "σ=2: noshadow .134 / edge4 .130 / edge0 .069"}
   - {id: run003, hyp: H1.1, change: "uniform vs edge softness @k=.4", result: "uniform .193; edge0 .027; edge48 .148"}
 next_actions:
-  - H2 protocol + run (edge suppression)
+  - H3 protocol + run (non-frequency edge suppression)
   - chạy P tốt nhất trên bóng thật (eval+extra tier_2/3)
-  - report to_human/
+  - also: lane-boundary/curb σ_W FP (see to_human example)

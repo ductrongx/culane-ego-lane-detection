@@ -7,6 +7,8 @@
 - **Cơ chế gãy chính là MÉP bóng sắc**, không phải độ tối: làm tối đều toàn mặt đường (k=0.4) thì P_log gần như
   giữ nguyên F1 (.193); bóng có mép sắc thì F1 còn .027. Mép càng mềm F1 càng hồi phục.
 
+- High-pass σ nhỏ (σ=2, γL=0) gần bất biến với bóng mép mềm (F1 .134→.130) nhưng mất .074 F1 khi không bóng → σ là núm đánh đổi.
+
 ## Patterns and Insights
 - σ_W cục bộ = "mọi biến thiên trong cửa sổ". Mép bóng là biến thiên lớn nhất trên mặt đường (ln(1/k) ≈ 0.9 ở k=.4),
   nên Otsu tách "mép bóng" chứ không tách "ổ gà".
