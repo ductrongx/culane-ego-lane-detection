@@ -11,3 +11,4 @@
 - 2026-11-28 — H-M2: ngưỡng cố định thay Otsu. 4/4 dự đoán đúng. med15: .265/.262/.175; recall không đổi dưới bóng → H1 'bỏ sót' là do Otsu.
 - 2026-11-28 — H-X1 bóng thật extra: med15 & hp2 > log về hướng; nhưng lệch miền (đường đất, cận cảnh) + mặt nạ bóng thiếu → không có số sạch.
 - 2026-11-28 — H-D1 ngưỡng kép (r>2 & σ_W>.05, median15): dev trộn F1 .241 (tốt nhất), extra .264→.494; nhưng 4/8 ảnh extra mất ổ gà nhỏ; ảnh sạch chỉ 4%.
+- 2026-11-28 — H-V1 lọc vùng: âm tính phần lớn. Ổ gà không tối hơn/không đặc hơn vùng sai; chỉ độ nhám-so-với-vành tách được. DNIT F1 .250 (+.009). Trần σ_W ≈ .25.
