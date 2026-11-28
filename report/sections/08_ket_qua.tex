@@ -1,0 +1,74 @@
+% !TEX root = ../main.tex
+\section{Kết quả}\label{sec:ket-qua}
+% ĐỀ YÊU CẦU (Mục 6, 10): E2, E3, E4 và so sánh định lượng với baseline THEO TỪNG TẦNG, kèm ví dụ trực quan.
+% Báo cáo chỉ số theo từng tầng, không chỉ trung bình toàn tập.
+
+\subsection{E2: Khảo sát tham số}\label{sec:e2}
+% Với ít nhất một tham số quan trọng của mỗi kỹ thuật chính: >= 3 giá trị,
+% ảnh + chỉ số song song, nhận xét vì sao theo lý thuyết.
+% Kèm ảnh trung gian sau từng bước chính của pipeline (không chỉ ảnh cuối).
+\begin{table}[H]
+  \centering
+  \caption{E2: Ảnh hưởng của tham số \todo{tên tham số} (tập dev).}\label{tab:e2}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Giá trị} & \textbf{Nhẹ} & \textbf{Trung bình} & \textbf{Nặng} \\
+    \midrule
+    \todo{giá trị 1} & -- & -- & -- \\
+    \todo{giá trị 2} & -- & -- & -- \\
+    \todo{giá trị 3} & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \hinhanh{0.95\linewidth}{e2_trung_gian.png}
+  \caption{Ảnh trung gian sau từng bước chính của pipeline.}\label{fig:e2-trung-gian}
+\end{figure}
+\todo{Nhận xét tham số ảnh hưởng thế nào và vì sao theo lý thuyết.}
+
+\subsection{E3: Loại bỏ thành phần (ablation)}\label{sec:e3}
+% Tắt đúng thành phần được cho là xử lý C, giữ nguyên phần còn lại, đo lại.
+% Nếu chỉ số không tụt về gần baseline => thành phần đó không giải quyết C.
+\begin{table}[H]
+  \centering
+  \caption{E3: Ablation theo từng tầng.}\label{tab:e3}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Cấu hình} & \textbf{Nhẹ} & \textbf{Trung bình} & \textbf{Nặng} \\
+    \midrule
+    Baseline                          & -- & -- & -- \\
+    Phương pháp đề xuất (đầy đủ)      & -- & -- & -- \\
+    Bỏ \todo{thành phần xử lý C}      & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\todo{Diễn giải: chỉ số có tụt về gần baseline không? Kết luận về thành phần xử lý C.}
+
+\subsection{E4: Kiểm tra điểm gãy}\label{sec:e4}
+% Tăng dần cường độ C (thêm tầng khó hơn hoặc làm nặng C có kiểm soát) cho đến khi P ngừng hoạt động.
+% Báo cáo ngưỡng gãy quan sát được và đối chiếu với dự đoán ở Mục 5.4.
+\begin{figure}[H]
+  \centering
+  \hinhanh{0.75\linewidth}{e4_diem_gay.png}
+  \caption{E4: Chỉ số theo cường độ C; điểm gãy quan sát được so với dự đoán.}\label{fig:e4}
+\end{figure}
+\todo{Ngưỡng gãy quan sát được: \ldots; dự đoán ở Mục~\ref{sec:du-doan}: \ldots}
+
+\subsection{So sánh với baseline theo từng tầng}\label{sec:so-sanh}
+\begin{table}[H]
+  \centering
+  \caption{So sánh phương pháp đề xuất và baseline (tập đánh giá).}\label{tab:so-sanh}
+  \begin{tabular}{lccc}
+    \toprule
+    \textbf{Phương pháp} & \textbf{Nhẹ} & \textbf{Trung bình} & \textbf{Nặng} \\
+    \midrule
+    Baseline    & -- & -- & -- \\
+    Đề xuất     & -- & -- & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Ví dụ trực quan}\label{sec:vi-du-truc-quan}
+\todo{Ảnh minh họa: baseline vs đề xuất trên cùng ảnh ở mỗi tầng.}

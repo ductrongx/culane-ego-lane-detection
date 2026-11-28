@@ -1,0 +1,117 @@
+%% ============================================================
+%%  preamble.tex – định dạng chung của báo cáo (XeLaTeX)
+%% ============================================================
+
+%% ---------- Font & ngôn ngữ ----------
+% XeLaTeX đọc UTF-8 trực tiếp, không cần gói vietnam/T5.
+% TeX Gyre Termes = bản tương đương Times, có đủ dấu tiếng Việt,
+% cài sẵn qua: tlmgr install tex-gyre
+\usepackage{fontspec}
+\defaultfontfeatures{Ligatures=TeX}
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]
+
+% Tên chuẩn bằng tiếng Việt (không dùng babel để tránh phụ thuộc thêm)
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình}
+\renewcommand{\listtablename}{Danh mục bảng}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\renewcommand{\appendixname}{Phụ lục}
+
+%% ---------- Khổ giấy, lề, giãn dòng ----------
+% Đề không quy định cụ thể → dùng chuẩn báo cáo phổ biến:
+% A4, lề trái 3 cm (đóng gáy), phải 2 cm, trên/dưới 2.5 cm; 12 pt; giãn dòng 1.2
+\usepackage[a4paper,left=3cm,right=2cm,top=2.5cm,bottom=2.5cm,
+            headheight=15pt,headsep=0.8cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.2}
+\setlength{\parindent}{1cm}
+\setlength{\parskip}{3pt plus 1pt}
+\usepackage{microtype}
+
+%% ---------- Gói tiện ích ----------
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,array,tabularx,multirow}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*,itemsep=2pt}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption,subcaption}
+\usepackage{xurl}   % cho phép ngắt URL dài trong tài liệu tham khảo
+
+\graphicspath{{figures/}}
+
+%% ---------- Header / footer (theo đề: tên môn + trường) ----------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small \tenmonhoc{} (\mamonhoc)}
+\fancyhead[R]{\small \tentruongngan}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+% Trang đầu mục/TOC dùng style "plain" → giữ nguyên header như trên
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyhead[L]{\small \tenmonhoc{} (\mamonhoc)}%
+  \fancyhead[R]{\small \tentruongngan}%
+  \fancyfoot[C]{\small \thepage}%
+  \renewcommand{\headrulewidth}{0.4pt}%
+}
+
+%% ---------- Định dạng tiêu đề mục ----------
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.6em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\itshape}{\thesubsubsection.}{0.6em}{}
+\titlespacing*{\section}{0pt}{16pt plus 4pt minus 2pt}{6pt plus 2pt}
+\titlespacing*{\subsection}{0pt}{12pt plus 3pt minus 2pt}{4pt plus 2pt}
+\titlespacing*{\subsubsection}{0pt}{8pt plus 2pt minus 1pt}{3pt plus 1pt}
+
+%% ---------- Chú thích hình/bảng ----------
+% Hình: chú thích bên dưới. Bảng: chú thích bên trên.
+\captionsetup{font=small,labelfont=bf,labelsep=period,
+              justification=centering,singlelinecheck=true}
+\captionsetup[table]{position=above,skip=4pt}
+\captionsetup[figure]{position=below,skip=4pt}
+\captionsetup[subfigure]{font=footnotesize,labelfont=rm}
+\renewcommand{\arraystretch}{1.2}
+
+%% ---------- Siêu liên kết & metadata PDF ----------
+\usepackage[unicode,hypertexnames=false]{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=blue!50!black,
+  urlcolor=blue!50!black,
+  pdftitle={\detai},
+  pdfauthor={\tennhom},
+  pdfsubject={\tenmonhoc{} (\mamonhoc) -- Báo cáo bài tập lớn}
+}
+\usepackage{bookmark}
+
+%% ============================================================
+%%  MACRO DÙNG CHUNG CHO CẢ NHÓM
+%% ============================================================
+
+% \todo{...}: đánh dấu phần chưa viết (chữ đỏ). Trước khi nộp:
+% tìm "todo" trong VS Code (Ctrl+Shift+F) và đảm bảo không còn sót.
+\newcommand{\todo}[1]{{\color{red}[\textbf{TODO:} #1]}}
+
+% \hinhanh{độ-rộng}{tên-file}: chèn ảnh trong figures/.
+% Nếu file chưa có thì hiện khung xám báo thiếu -> không làm gãy biên dịch.
+% Ví dụ: \hinhanh{0.8\linewidth}{e1_duong_cong.png}
+\newcommand{\hinhanh}[2]{%
+  \IfFileExists{figures/#2}%
+    {\includegraphics[width=#1]{#2}}%
+    {\fbox{\parbox[c][3cm][c]{\dimexpr#1-2\fboxsep-2\fboxrule\relax}{\centering\small\color{red}%
+        Thiếu ảnh: \texttt{\detokenize{#2}}}}}%
+}
+
+% Ô đánh dấu (dùng cho thang tính mới ở Mục 5)
+\newcommand{\chon}{$\boxtimes$}
+\newcommand{\khongchon}{$\square$}

@@ -1,0 +1,49 @@
+% !TEX root = ../main.tex
+\section{Dữ liệu}\label{sec:du-lieu}
+% ĐỀ YÊU CẦU (Mục 4): báo cáo BẮT BUỘC có mục "Nguồn gốc dữ liệu" gồm 5 ý:
+%  1. Nguồn  2. Quy mô (dev/eval tách biệt)  3. Cách C xuất hiện + đo cường độ
+%  4. Phân tầng >= 3 mức cường độ của C  5. Nhãn tham chiếu (ground truth)
+% Ảnh phải là ảnh thực tế, có nguồn gốc rõ; không dùng ảnh tổng hợp / ảnh mẫu của thư viện.
+
+\subsection{Nguồn gốc dữ liệu}\label{sec:nguon-goc}
+% Tự chụp: ở đâu, khi nào, thiết bị gì.
+% Bộ công khai: tên + trích dẫn IEEE (\cite{...}) + giấy phép sử dụng.
+\todo{Nguồn dữ liệu: tự thu thập (địa điểm, thời gian, thiết bị, độ phân giải) hoặc bộ dữ liệu công khai (trích dẫn IEEE, giấy phép).}
+
+\subsection{Quy mô}\label{sec:quy-mo}
+Tập phát triển và tập đánh giá được tách biệt hoàn toàn (Bảng~\ref{tab:quy-mo}).
+
+\begin{table}[H]
+  \centering
+  \caption{Quy mô dữ liệu.}\label{tab:quy-mo}
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Tập} & \textbf{Số ảnh} & \textbf{Mục đích} \\
+    \midrule
+    Phát triển (dev) & \todo{N} & Chọn tham số, thiết kế pipeline \\
+    Đánh giá (eval)  & \todo{N} & Báo cáo kết quả cuối, không tinh chỉnh \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Thách thức C trong dữ liệu và thước đo cường độ}\label{sec:cuong-do-C}
+\todo{C biểu hiện ra sao trong bộ ảnh; đo cường độ C bằng gì (tỷ lệ diện tích bị che, độ lệch chuẩn độ sáng, mức mờ\ldots), công thức/cách tính.}
+
+\subsection{Phân tầng tập đánh giá}\label{sec:phan-tang}
+% Ít nhất 3 tầng (nhẹ / trung bình / nặng) + tiêu chí. Các chiều khó khác giữ gần như cố định giữa các tầng.
+\begin{table}[H]
+  \centering
+  \caption{Phân tầng tập đánh giá theo cường độ của C.}\label{tab:phan-tang}
+  \begin{tabularx}{\textwidth}{lXc}
+    \toprule
+    \textbf{Tầng} & \textbf{Tiêu chí (ngưỡng cường độ C)} & \textbf{Số ảnh} \\
+    \midrule
+    Nhẹ        & \todo{ví dụ: độ lệch chuẩn độ sáng $< \ldots$} & \todo{N} \\
+    Trung bình & \todo{\ldots} & \todo{N} \\
+    Nặng       & \todo{\ldots} & \todo{N} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Nhãn tham chiếu (ground truth)}\label{sec:nhan}
+\todo{Gán nhãn bằng cách nào, ai gán, quy ước gán nhãn (công cụ, định dạng, xử lý trường hợp nhập nhằng).}

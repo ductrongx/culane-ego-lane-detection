@@ -1,0 +1,31 @@
+% !TEX root = ../main.tex
+\section{Thiết lập thực nghiệm}\label{sec:thiet-lap}
+% ĐỀ YÊU CẦU (Mục 6, 10): tập phát triển/đánh giá, thước đo, cách chọn tham số, quy trình chạy.
+% Quy tắc: mọi so sánh trên CÙNG dữ liệu, CÙNG thước đo; nêu số ảnh mỗi tầng;
+% tham số chọn trên tập DEV, không tinh chỉnh trên tập đánh giá; không chấp nhận đánh giá thuần bằng mắt.
+
+\subsection{Tập phát triển và tập đánh giá}
+\todo{Tóm tắt, tham chiếu Mục~\ref{sec:quy-mo} và Bảng~\ref{tab:phan-tang}.}
+
+\subsection{Thước đo}
+\todo{Định nghĩa từng chỉ số (công thức), vì sao chọn; chỉ số nào cho biết C đã được khắc phục.}
+
+\subsection{Cách chọn tham số}
+\todo{Tham số của phương pháp đề xuất được chọn trên tập dev như thế nào (lưới tham số, tiêu chí chọn).}
+
+\subsection{Quy trình chạy và tái tạo}
+\begin{table}[H]
+  \centering
+  \caption{Script tái tạo các thí nghiệm bắt buộc.}\label{tab:script}
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Mã} & \textbf{Thí nghiệm} & \textbf{Script} \\
+    \midrule
+    E1 & Chứng cứ thách thức        & \todo{\texttt{scripts/e1\_\ldots.py}} \\
+    E2 & Khảo sát tham số           & \todo{\texttt{scripts/e2\_\ldots.py}} \\
+    E3 & Loại bỏ thành phần         & \todo{\texttt{scripts/e3\_\ldots.py}} \\
+    E4 & Kiểm tra điểm gãy          & \todo{\texttt{scripts/e4\_\ldots.py}} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\todo{Môi trường (phiên bản Python, OpenCV, scikit-image\ldots), lệnh chạy, thời gian chạy; tham chiếu README của mã nguồn.}
