@@ -16,3 +16,7 @@
 ## 2026-11-28 — H-G1: tham số homomorphic đúng như proposed_method_theory.md
 - Tài liệu của người khác (docs/proposed_method_theory.md) đã được cài hết trong 12 bước. Chỉ còn bộ tham số (σ≈3.3, γL=.5, γH=1.5) là chưa đo.
 - Kết quả: γL=.5 làm F1 dưới viền mềm rơi từ .241 xuống .084 (37% vùng bóng bị tô). Đặt γL=0 sẽ sửa được. med15 vẫn tốt nhất.
+
+## 2026-11-28 — O-1: so sánh tổng thể ban đầu vs tối ưu (lần đầu chạy toàn bộ EVAL)
+- EVAL tier 1: B2 .107 · P gốc .106 · P tối ưu .216. EVAL trộn: .035 / .014 / .054. Dev trộn: .138 / .086 / .241.
+- P gốc theo tài liệu thua baseline độ tối khi không bóng. P tối ưu thắng ở mọi tập. Nút thắt còn lại: FP trên ảnh không ổ gà (chỉ 4.6% sạch).
