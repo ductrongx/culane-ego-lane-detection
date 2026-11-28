@@ -66,12 +66,17 @@ HTML_PAGE = """<!DOCTYPE html>
 <body>
     <div id="sidebar">
         <div id="sidebar-header">
-            <h2>Danh sách ảnh Eval (171 ảnh)</h2>
+            <h2 id="list-title">Danh sách ảnh cần gán nhãn</h2>
             <div id="filter-box">
                 <select id="filter-status" onchange="renderSampleList()">
                     <option value="all">Tất cả ảnh</option>
                     <option value="has_shadow">Đã có bóng</option>
                     <option value="no_shadow">Chưa vẽ bóng (Trống)</option>
+                </select>
+                <select id="filter-source" onchange="renderSampleList()">
+                    <option value="all">Mọi nguồn</option>
+                    <option value="dnit">Eval DNIT gốc</option>
+                    <option value="extra">Ảnh bổ sung (extra)</option>
                 </select>
             </div>
             <input type="text" id="search-box" placeholder="Tìm kiếm sample ID..." oninput="renderSampleList()">
@@ -90,7 +95,11 @@ HTML_PAGE = """<!DOCTYPE html>
                 <button id="btn-brush" class="btn-tool active" onclick="setMode('brush')">Cọ vẽ (Brush)</button>
                 <button id="btn-eraser" class="btn-tool" onclick="setMode('eraser')">Tẩy (Eraser)</button>
                 <button id="btn-polygon" class="btn-tool" onclick="setMode('polygon')">Đa giác (Polygon)</button>
-                <button class="btn-danger" onclick="clearCurrentMask()">Xóa hết bóng</button>
+                <select id="layer-select" onchange="setLayer(this.value)" title="Lớp đang vẽ (L để đổi)" style="padding: 6px; background: #3a3b3c; color: #fff; border: 1px solid #4e4f50; border-radius: 4px;">
+                    <option value="shadow">Lớp: BÓNG (SHADOW)</option>
+                    <option value="lane">Lớp: MẶT ĐƯỜNG (LANE)</option>
+                </select>
+                <button class="btn-danger" onclick="clearCurrentMask()">Xóa hết lớp</button>
                 <div style="width: 15px;"></div>
                 <button class="btn-primary" onclick="saveMask()">LƯU MẶT NẠ (Ctrl+S)</button>
             </div>
@@ -108,7 +117,7 @@ HTML_PAGE = """<!DOCTYPE html>
             <span>Cỡ nét: <input type="range" id="brush-size" min="5" max="80" value="25" style="vertical-align: middle;"> <span id="brush-size-val">25px</span></span>
             <label class="chk-label"><input type="checkbox" id="chk-lane" checked onchange="redrawLayers()"> Hiện viền Làn đường (LANE - Vàng)</label>
             <label class="chk-label"><input type="checkbox" id="chk-pothole" checked onchange="redrawLayers()"> Hiện Ổ gà (POTHOLE - Xanh lá)</label>
-            <span style="margin-left: auto; color: #888;">Phím tắt: [Ctrl+S: Lưu] | [P: Polygon] | [B: Brush] | [E: Tẩy] | [Z: Xóa điểm poly]</span>
+            <span style="margin-left: auto; color: #888;">Phím tắt: [Ctrl+S: Lưu] | [P: Polygon] | [B: Brush] | [E: Tẩy] | [Z: Xóa điểm poly] | [L: Đổi lớp Bóng/Lane]</span>
         </div>
     </div>
 
@@ -131,6 +140,28 @@ HTML_PAGE = """<!DOCTYPE html>
         shadowCanvas.width = 1024;
         shadowCanvas.height = 640;
         let shadowCtx = shadowCanvas.getContext('2d');
+
+        // Bộ nhớ mask LANE đang sửa (chỉ cho phép sửa với mẫu bổ sung - split 'extra')
+        let laneEditCanvas = document.createElement('canvas');
+        laneEditCanvas.width = 1024;
+        laneEditCanvas.height = 640;
+        let laneEditCtx = laneEditCanvas.getContext('2d');
+        let layer = 'shadow'; // 'shadow' | 'lane'
+
+        function editCtx() { return layer === 'lane' ? laneEditCtx : shadowCtx; }
+
+        function setLayer(newLayer) {
+            const s = samples[currentIndex];
+            if (newLayer === 'lane' && !(s && s.is_extra)) {
+                alert('Chỉ sửa được LANE của ảnh bổ sung. Nhãn LANE gốc DNIT giữ nguyên.');
+                newLayer = 'shadow';
+            }
+            layer = newLayer;
+            document.getElementById('layer-select').value = layer;
+            polyPoints = [];
+            drawCtx.clearRect(0, 0, 1024, 640);
+            redrawLayers();
+        }
 
         let currentRawImg = new Image();
         let currentLaneImg = new Image();
@@ -161,7 +192,11 @@ HTML_PAGE = """<!DOCTYPE html>
 
         function renderSampleList() {
             const filter = document.getElementById('filter-status').value;
+            const source = document.getElementById('filter-source').value;
             const search = document.getElementById('search-box').value.toLowerCase();
+            const nExtra = samples.filter(s => s.is_extra).length;
+            document.getElementById('list-title').innerText =
+                `Danh sách ảnh (${samples.length - nExtra} eval + ${nExtra} bổ sung)`;
             const listEl = document.getElementById('sample-list');
             listEl.innerHTML = '';
 
@@ -174,6 +209,8 @@ HTML_PAGE = """<!DOCTYPE html>
                 let matchFilter = true;
                 if (filter === 'has_shadow' && !s.has_shadow_file) matchFilter = false;
                 if (filter === 'no_shadow' && s.has_shadow_file) matchFilter = false;
+                if (source === 'extra' && !s.is_extra) matchFilter = false;
+                if (source === 'dnit' && s.is_extra) matchFilter = false;
 
                 let matchSearch = s.sample_id.toLowerCase().includes(search);
 
@@ -203,6 +240,9 @@ HTML_PAGE = """<!DOCTYPE html>
             const s = samples[currentIndex];
             document.getElementById('sample-title').innerText = `[#${currentIndex + 1}/${samples.length}] ${s.sample_id} (Tuyến: ${s.route})`;
             renderSampleList();
+            if (!s.is_extra && layer === 'lane') layer = 'shadow';
+            document.getElementById('layer-select').value = layer;
+            document.querySelector('#layer-select option[value="lane"]').disabled = !s.is_extra;
 
             // Load ảnh
             let loaded = 0;
@@ -221,7 +261,15 @@ HTML_PAGE = """<!DOCTYPE html>
 
             currentLaneImg = new Image();
             currentLaneImg.crossOrigin = "anonymous";
-            currentLaneImg.onload = checkDone;
+            laneEditCtx.fillStyle = '#000';
+            laneEditCtx.fillRect(0, 0, 1024, 640);
+            currentLaneImg.onload = () => {
+                laneEditCtx.fillStyle = '#000';
+                laneEditCtx.fillRect(0, 0, 1024, 640);
+                laneEditCtx.drawImage(currentLaneImg, 0, 0, 1024, 640);
+                checkDone();
+            };
+            currentLaneImg.onerror = checkDone;
             currentLaneImg.src = `/api/image?type=lane&id=${s.sample_id}&t=${Date.now()}`;
 
             currentPotholeImg = new Image();
@@ -254,8 +302,8 @@ HTML_PAGE = """<!DOCTYPE html>
             }
 
             // 2. Vẽ overlay lane & pothole lên imgCanvas
-            if (document.getElementById('chk-lane').checked && currentLaneImg.complete) {
-                drawContours(currentLaneImg, '#ffff00', 1);
+            if (document.getElementById('chk-lane').checked) {
+                drawContours(laneEditCanvas, '#ffff00', 1);
             }
             if (document.getElementById('chk-pothole').checked && currentPotholeImg.complete) {
                 drawContours(currentPotholeImg, '#00e676', 2);
@@ -265,8 +313,18 @@ HTML_PAGE = """<!DOCTYPE html>
             maskCtx.clearRect(0, 0, 1024, 640);
             const shData = shadowCtx.getImageData(0, 0, 1024, 640);
             const overlayData = maskCtx.createImageData(1024, 640);
+            if (layer === 'lane') {
+                // Đang sửa LANE: tô vàng nhạt vùng NGOÀI mặt đường để dễ thấy phần bị loại
+                const lnData = laneEditCtx.getImageData(0, 0, 1024, 640).data;
+                for (let i = 0; i < lnData.length; i += 4) {
+                    if (lnData[i] <= 128) {
+                        overlayData.data[i] = 255; overlayData.data[i + 1] = 235;
+                        overlayData.data[i + 2] = 0; overlayData.data[i + 3] = 110;
+                    }
+                }
+            }
             for (let i = 0; i < shData.data.length; i += 4) {
-                if (shData.data[i] > 128) {
+                if (layer === 'shadow' && shData.data[i] > 128) {
                     overlayData.data[i] = 255;     // R
                     overlayData.data[i + 1] = 50;  // G
                     overlayData.data[i + 2] = 0;   // B
@@ -353,15 +411,11 @@ HTML_PAGE = """<!DOCTYPE html>
 
         function drawBrush(x, y) {
             const size = parseInt(document.getElementById('brush-size').value);
-            shadowCtx.save();
-            if (mode === 'eraser') {
-                shadowCtx.fillStyle = '#000';
-            } else {
-                shadowCtx.fillStyle = '#fff';
-            }
-            shadowCtx.beginPath();
-            shadowCtx.arc(x, y, size / 2, 0, Math.PI * 2);
-            shadowCtx.fill();
+            const ctx = editCtx();
+            ctx.fillStyle = (mode === 'eraser') ? '#000' : '#fff';
+            ctx.beginPath();
+            ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+            ctx.fill();
             redrawLayers();
         }
 
@@ -394,17 +448,18 @@ HTML_PAGE = """<!DOCTYPE html>
 
         function finishPolygon() {
             if (polyPoints.length < 3) return;
-            shadowCtx.save();
-            shadowCtx.globalCompositeOperation = 'source-over';
-            shadowCtx.fillStyle = '#fff';
-            shadowCtx.beginPath();
-            shadowCtx.moveTo(polyPoints[0].x, polyPoints[0].y);
+            const ctx = editCtx();
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.moveTo(polyPoints[0].x, polyPoints[0].y);
             for (let i = 1; i < polyPoints.length; i++) {
-                shadowCtx.lineTo(polyPoints[i].x, polyPoints[i].y);
+                ctx.lineTo(polyPoints[i].x, polyPoints[i].y);
             }
-            shadowCtx.closePath();
-            shadowCtx.fill();
-            shadowCtx.restore();
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
 
             polyPoints = [];
             drawCtx.clearRect(0, 0, 1024, 640);
@@ -412,8 +467,14 @@ HTML_PAGE = """<!DOCTYPE html>
         }
 
         function clearCurrentMask() {
-            if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ vùng bóng của ảnh này?')) return;
-            shadowCtx.clearRect(0, 0, 1024, 640);
+            const what = layer === 'lane' ? 'mặt đường (LANE)' : 'bóng (SHADOW)';
+            if (!confirm(`Bạn có chắc chắn muốn xóa toàn bộ vùng ${what} của ảnh này?`)) return;
+            if (layer === 'lane') {
+                laneEditCtx.fillStyle = '#000';
+                laneEditCtx.fillRect(0, 0, 1024, 640);
+            } else {
+                shadowCtx.clearRect(0, 0, 1024, 640);
+            }
             polyPoints = [];
             drawCtx.clearRect(0, 0, 1024, 640);
             redrawLayers();
@@ -431,25 +492,27 @@ HTML_PAGE = """<!DOCTYPE html>
         function saveMask() {
             if (currentIndex < 0) return;
             const s = samples[currentIndex];
-            const dataUrl = shadowCanvas.toDataURL('image/png');
+            const saveLayer = layer;
+            const dataUrl = (saveLayer === 'lane' ? laneEditCanvas : shadowCanvas).toDataURL('image/png');
 
             fetch('/api/save_mask', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     sample_id: s.sample_id,
+                    layer: saveLayer,
                     mask_base64: dataUrl
                 })
             })
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'ok') {
-                    s.has_shadow_file = data.has_shadow;
+                    if (saveLayer === 'shadow') s.has_shadow_file = data.has_shadow;
                     renderSampleList();
                     // Hiệu ứng thông báo ngắn
                     const title = document.getElementById('sample-title');
                     const orig = title.innerText;
-                    title.innerText = '✔ ĐÃ LƯU MẶT NẠ BÓNG THÀNH CÔNG!';
+                    title.innerText = saveLayer === 'lane' ? '✔ ĐÃ LƯU MẶT NẠ LANE!' : '✔ ĐÃ LƯU MẶT NẠ BÓNG THÀNH CÔNG!';
                     title.style.color = '#00e676';
                     setTimeout(() => {
                         title.innerText = orig;
@@ -478,6 +541,8 @@ HTML_PAGE = """<!DOCTYPE html>
                     polyPoints.pop();
                     renderPolygon();
                 }
+            } else if (e.key === 'l' || e.key === 'L') {
+                setLayer(layer === 'lane' ? 'shadow' : 'lane');
             } else if (e.key === 'ArrowLeft') {
                 prevSample();
             } else if (e.key === 'ArrowRight') {
@@ -488,6 +553,25 @@ HTML_PAGE = """<!DOCTYPE html>
 </body>
 </html>
 """
+
+ANNOTATE_SPLITS = ("eval", "extra")  # eval: bộ DNIT gốc; extra: mẫu bổ sung (scripts/04_...)
+
+
+def is_extra(row) -> bool:
+    return str(row.get("split", "")) == "extra"
+
+
+def mask_path(row, layer: str) -> Path:
+    """Đường dẫn mask SHADOW/LANE của một mẫu.
+    - Mẫu DNIT gốc: SHADOW nằm ở data/shadow_masks/, LANE là nhãn gốc (không cho sửa).
+    - Mẫu bổ sung: SHADOW và LANE nằm cùng thư mục với ảnh RAW (data/additional_shadow_samples/<id>/)."""
+    sid = row["sample_id"]
+    if layer == "lane":
+        return WORKSPACE_DIR / row["lane_rel_path"]
+    if is_extra(row):
+        return (WORKSPACE_DIR / row["raw_rel_path"]).parent / f"{sid}_SHADOW.png"
+    return SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+
 
 class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -502,12 +586,12 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
 
         elif url.path == "/api/samples":
             df = pd.read_csv(METADATA_CSV)
-            eval_potholes = df[(df["split"] == "eval") & (df["has_pothole"] == True)]
-            
+            eval_potholes = df[(df["split"].isin(ANNOTATE_SPLITS)) & (df["has_pothole"] == True)]
+
             samples = []
             for _, row in eval_potholes.iterrows():
                 sid = row["sample_id"]
-                mask_file = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+                mask_file = mask_path(row, "shadow")
                 has_file = False
                 if mask_file.exists():
                     img = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE)
@@ -519,7 +603,8 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
                     "state": row["state"],
                     "route": str(row["route"]),
                     "pothole_count": int(row["pothole_count"]),
-                    "has_shadow_file": has_file
+                    "has_shadow_file": has_file,
+                    "is_extra": is_extra(row),
                 })
 
             self.send_response(200)
@@ -547,7 +632,7 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
             elif img_type == "pothole":
                 fpath = WORKSPACE_DIR / row["pothole_rel_path"]
             elif img_type == "shadow":
-                fpath = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+                fpath = mask_path(row, "shadow")
             else:
                 self.send_error(400, "Invalid type")
                 return
@@ -578,11 +663,26 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
 
             sid = data.get("sample_id")
             b64_data = data.get("mask_base64", "")
+            layer = data.get("layer", "shadow")
 
-            if not sid or not b64_data:
+            def reply_error(msg):
                 self.send_response(400)
+                self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": "Missing params"}).encode("utf-8"))
+                self.wfile.write(json.dumps({"status": "error", "message": msg}).encode("utf-8"))
+
+            if not sid or not b64_data or layer not in ("shadow", "lane"):
+                reply_error("Missing params")
+                return
+
+            df = pd.read_csv(METADATA_CSV)
+            match = df[df["sample_id"] == sid]
+            if match.empty:
+                reply_error("Sample not found")
+                return
+            row = match.iloc[0]
+            if layer == "lane" and not is_extra(row):
+                reply_error("Chỉ được sửa LANE của mẫu bổ sung (nhãn LANE gốc của DNIT giữ nguyên)")
                 return
 
             # Giải mã base64
@@ -599,22 +699,20 @@ class AnnotatorHandler(http.server.SimpleHTTPRequestHandler):
 
             binary_mask = ((gray > 50).astype(np.uint8)) * 255
 
-            # Đồng bộ kích thước về đúng ảnh gốc/lane của sample (tránh lệch 640x1024 với ảnh 630x1024)
-            if METADATA_CSV.exists():
-                df = pd.read_csv(METADATA_CSV)
-                match = df[df["sample_id"] == sid]
-                if not match.empty:
-                    ref_path = WORKSPACE_DIR / match.iloc[0]["lane_rel_path"]
-                    if ref_path.exists():
-                        ref_img = cv2.imread(str(ref_path), cv2.IMREAD_GRAYSCALE)
-                        if ref_img is not None and binary_mask.shape != ref_img.shape:
-                            binary_mask = cv2.resize(
-                                binary_mask,
-                                (ref_img.shape[1], ref_img.shape[0]),
-                                interpolation=cv2.INTER_NEAREST,
-                            )
+            # Canvas luôn là 1024x640 -> đồng bộ kích thước về đúng ảnh gốc/lane của sample (vd. 630x1024 hoặc mẫu bổ sung)
+            target_w, target_h = int(row["width"]), int(row["height"])
+            ref_rel = row.get("lane_rel_path", "")
+            if ref_rel:
+                ref_path = WORKSPACE_DIR / ref_rel
+                if ref_path.exists():
+                    ref_img = cv2.imread(str(ref_path), cv2.IMREAD_GRAYSCALE)
+                    if ref_img is not None:
+                        target_h, target_w = ref_img.shape[:2]
+            if binary_mask.shape[:2] != (target_h, target_w):
+                binary_mask = cv2.resize(binary_mask, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
 
-            dest_path = SHADOW_MASKS_DIR / f"{sid}_SHADOW.png"
+            dest_path = mask_path(row, layer)
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(dest_path), binary_mask)
 
             has_shadow = bool(np.count_nonzero(binary_mask) > 0)
