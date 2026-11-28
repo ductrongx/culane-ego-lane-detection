@@ -4,3 +4,4 @@
 - 2026-11-28 — H1.1: xác nhận mép bóng là cơ chế gãy. Hướng: DEEPEN → H2 triệt mép bóng.
 - 2026-11-28 — H2: σ nhỏ = bền với bóng nhưng mất chính xác khi không bóng. Báo cáo to_human/report_2026-11-28.html. Tiếp: H3.
 - 2026-11-28 — H-L1 (ý của người dùng): loại vạch Hough — F1 không đổi; với P, Otsu dời ngưỡng nên FP chỉ dời chỗ.
+- 2026-11-28 — H-O1: ngưỡng cố định σ_W>0.09 (chọn trên tune) tăng precision .136→.204, F1 .208→.271; η gate yếu; 93% ảnh không ổ gà vẫn bị tô → giới hạn ở đặc trưng σ_W.
