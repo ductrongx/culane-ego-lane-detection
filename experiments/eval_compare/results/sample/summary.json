@@ -1,0 +1,74 @@
+{
+ "tier_1|doc": {
+  "n": 4,
+  "precision": 0.01,
+  "recall": 1.0,
+  "f1": 0.02,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_1|med15_dual": {
+  "n": 4,
+  "precision": 0.028,
+  "recall": 1.0,
+  "f1": 0.055,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_1|med15_fixed": {
+  "n": 4,
+  "precision": 0.027,
+  "recall": 1.0,
+  "f1": 0.053,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_2|doc": {
+  "n": 4,
+  "precision": 0.015,
+  "recall": 0.777,
+  "f1": 0.03,
+  "hit_pct": 75.0,
+  "clean_pct": null
+ },
+ "tier_2|med15_dual": {
+  "n": 4,
+  "precision": 0.051,
+  "recall": 0.935,
+  "f1": 0.097,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_2|med15_fixed": {
+  "n": 4,
+  "precision": 0.026,
+  "recall": 0.902,
+  "f1": 0.051,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_3|doc": {
+  "n": 4,
+  "precision": 0.054,
+  "recall": 0.423,
+  "f1": 0.096,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_3|med15_dual": {
+  "n": 4,
+  "precision": 0.089,
+  "recall": 0.325,
+  "f1": 0.139,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ },
+ "tier_3|med15_fixed": {
+  "n": 4,
+  "precision": 0.053,
+  "recall": 0.254,
+  "f1": 0.087,
+  "hit_pct": 100.0,
+  "clean_pct": null
+ }
+}
