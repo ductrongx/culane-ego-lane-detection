@@ -10,6 +10,8 @@ Tham số `illum` chọn biến thể cho ablation (E3):
     "log"         : σ_W tính trên ln I               (chỉ đổi phép nhân → cộng)
     "homomorphic" : σ_W tính trên ảnh lọc đồng hình  (P đầy đủ)
 """
+from typing import Optional
+
 import cv2
 import numpy as np
 
@@ -54,6 +56,7 @@ def texture_segment(
     gamma_h: float = 1.5,
     win: int = 15,
     min_eta: float = 0.0,
+    fixed_thr: Optional[float] = None,
     blur_ksize: int = 3,
     open_ksize: int = 7,
     close_ksize: int = 7,
@@ -66,7 +69,8 @@ def texture_segment(
     Các bước:
       ② khử chiếu sáng theo `illum` (none / log / homomorphic),
       ③ σ_W cửa sổ `win` trên ảnh đã khử, rồi Otsu trên σ_W của mặt đường: σ_W > t → ổ gà,
-         nếu độ tách lớp eta < min_eta thì coi như ảnh không có ổ gà,
+         nếu độ tách lớp eta < min_eta thì coi như ảnh không có ổ gà;
+         hoặc nếu fixed_thr được đặt: σ_W > fixed_thr (bỏ Otsu),
       ④ hậu xử lý chung (mở/đóng/cắt LANE/bỏ vùng nhỏ).
     """
     gray, blurred, road = preprocess_gray(image_rgb, lane_mask, blur_ksize)
@@ -84,7 +88,10 @@ def texture_segment(
     hi = float(np.percentile(vals, 99.5)) if vals.size else 1.0
     sw_u8 = np.clip(sw / max(hi, 1e-6) * 255.0, 0, 255).astype(np.uint8)  # Otsu cần thang 0..255
     t, eta = otsu_threshold(sw_u8[road])
-    raw = (sw_u8 > t) if eta >= min_eta else np.zeros_like(road)
+    if fixed_thr is not None:        # ngưỡng tuyệt đối trên σ_W gốc, không chuẩn hoá theo ảnh
+        raw = sw > fixed_thr
+    else:
+        raw = (sw_u8 > t) if eta >= min_eta else np.zeros_like(road)
 
     steps = {"gray": gray, "illum_out": feat_in, "sigma_w": sw_u8}
     info = {"threshold": float(t), "otsu_eta": eta}
