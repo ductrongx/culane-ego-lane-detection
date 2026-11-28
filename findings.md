@@ -1,6 +1,10 @@
 # Findings — Shadow-robust pothole segmentation
 
 ## Current Understanding
+- **(Cập nhật H-M2, quan trọng nhất)** Khi dùng ngưỡng σ_W cố định thay Otsu: lấy log giữ nguyên recall dưới bóng; mọi thiệt hại
+  do bóng là FP ở viền bóng. Khử chiếu sáng bằng median k=15 gỡ gần hết FP viền: F1 không bóng .265, bóng viền mềm .262,
+  viền sắc .175 (log: .271/.085/.087). Bóng lá lốm đốm vẫn chưa giải quyết (F1 ≤ .09).
+- Một số kết luận cũ dựa trên Otsu (H1 "ổ gà trong bóng bị bỏ sót", H-M1 "điểm lạ") là ảo giác do Otsu đổi ngưỡng.
 - Không bóng (dev): P (σ_W trên ln I, w=31) đạt F1 .208, nhỉnh hơn baseline tốt nhất B2 (.172). Mọi phương pháp vẫn thấp
   tuyệt đối → dataset khó ngay cả khi không bóng (ổ gà không nhất thiết tối/nhám hơn hẳn).
 - Lấy log là thứ tạo ra bất biến chiếu sáng; lọc đồng hình (σ=30) thêm rất ít (+0.01).
