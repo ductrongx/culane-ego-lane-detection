@@ -47,6 +47,26 @@ def local_std(x: np.ndarray, valid: np.ndarray, win: int) -> np.ndarray:
     return np.sqrt(np.maximum(mean_sq - mean ** 2, 0.0))
 
 
+def row_relative(sw: np.ndarray, valid: np.ndarray, smooth: float = 10.0, min_px: int = 20) -> np.ndarray:
+    """
+    Độ nhám tương đối theo hàng (cùng hàng ≈ cùng khoảng cách tới camera):
+        r(x, y) = σ_W(x, y) / m(y),   m(y) = median{ σ_W(x', y) : (x', y) ∈ mặt đường }
+    m(y) được nội suy qua các hàng có < min_px pixel mặt đường và làm trơn theo y (Gauss, smooth hàng).
+    """
+    H = sw.shape[0]
+    med = np.full(H, np.nan, np.float32)
+    for y in range(H):
+        v = sw[y][valid[y]]
+        if v.size >= min_px:
+            med[y] = np.median(v)
+    ok = np.isfinite(med)
+    if not ok.any():
+        return np.zeros_like(sw)
+    med = np.interp(np.arange(H), np.flatnonzero(ok), med[ok]).astype(np.float32)
+    med = cv2.GaussianBlur(med.reshape(-1, 1), (1, 0), sigmaX=0.1, sigmaY=smooth).ravel()
+    return sw / np.maximum(med, 1e-6)[:, None]
+
+
 def texture_segment(
     image_rgb: np.ndarray,
     lane_mask: np.ndarray,
@@ -57,6 +77,7 @@ def texture_segment(
     win: int = 15,
     min_eta: float = 0.0,
     fixed_thr: Optional[float] = None,
+    rel_thr: Optional[float] = None,
     blur_ksize: int = 3,
     open_ksize: int = 7,
     close_ksize: int = 7,
@@ -71,6 +92,7 @@ def texture_segment(
       ③ σ_W cửa sổ `win` trên ảnh đã khử, rồi Otsu trên σ_W của mặt đường: σ_W > t → ổ gà,
          nếu độ tách lớp eta < min_eta thì coi như ảnh không có ổ gà;
          hoặc nếu fixed_thr được đặt: σ_W > fixed_thr (bỏ Otsu),
+         hoặc nếu rel_thr được đặt: σ_W / median_hàng(σ_W) > rel_thr (xem row_relative),
       ④ hậu xử lý chung (mở/đóng/cắt LANE/bỏ vùng nhỏ).
     """
     gray, blurred, road = preprocess_gray(image_rgb, lane_mask, blur_ksize)
@@ -88,7 +110,9 @@ def texture_segment(
     hi = float(np.percentile(vals, 99.5)) if vals.size else 1.0
     sw_u8 = np.clip(sw / max(hi, 1e-6) * 255.0, 0, 255).astype(np.uint8)  # Otsu cần thang 0..255
     t, eta = otsu_threshold(sw_u8[road])
-    if fixed_thr is not None:        # ngưỡng tuyệt đối trên σ_W gốc, không chuẩn hoá theo ảnh
+    if rel_thr is not None:          # nhám hơn mặt đường cùng khoảng cách bao nhiêu lần
+        raw = row_relative(sw, road) > rel_thr
+    elif fixed_thr is not None:      # ngưỡng tuyệt đối trên σ_W gốc, không chuẩn hoá theo ảnh
         raw = sw > fixed_thr
     else:
         raw = (sw_u8 > t) if eta >= min_eta else np.zeros_like(road)
