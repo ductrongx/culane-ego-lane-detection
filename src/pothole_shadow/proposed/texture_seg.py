@@ -9,6 +9,7 @@ Tham số `illum` chọn biến thể cho ablation (E3):
     "none"        : σ_W tính trên cường độ I        (không khử chiếu sáng)
     "log"         : σ_W tính trên ln I               (chỉ đổi phép nhân → cộng)
     "homomorphic" : σ_W tính trên ảnh lọc đồng hình  (P đầy đủ)
+    "median"      : σ_W tính trên ln I − median_k(ln I)  (khử chiếu sáng giữ viền)
 """
 from typing import Optional
 
@@ -31,6 +32,18 @@ def homomorphic_spatial(f: np.ndarray, sigma: float, gamma_l: float, gamma_h: fl
     """
     low = cv2.GaussianBlur(f, (0, 0), sigma)
     return gamma_h * f - (gamma_h - gamma_l) * low
+
+
+def median_retinex(gray_u8: np.ndarray, k: int) -> np.ndarray:
+    """
+    Khử chiếu sáng bằng bộ lọc GIỮ VIỀN (median) thay cho Gauss:
+        g = ln(I + 1) − ln(median_k(I) + 1)      (= ln I − median_k(ln I), vì ln đơn điệu)
+    Median giữ nguyên bậc thang của viền bóng lớn hơn k/2 → phần dư ≈ 0 ở viền;
+    chi tiết nhỏ hơn k/2 (hạt đá, kết cấu ổ gà) nằm lại trong phần dư.
+    """
+    k = k + 1 - k % 2                                  # medianBlur cần k lẻ
+    med = cv2.medianBlur(gray_u8, k)
+    return log_intensity(gray_u8) - log_intensity(med)
 
 
 def local_std(x: np.ndarray, valid: np.ndarray, win: int) -> np.ndarray:
@@ -78,6 +91,7 @@ def texture_segment(
     min_eta: float = 0.0,
     fixed_thr: Optional[float] = None,
     rel_thr: Optional[float] = None,
+    median_k: int = 31,
     blur_ksize: int = 3,
     open_ksize: int = 7,
     close_ksize: int = 7,
@@ -102,6 +116,8 @@ def texture_segment(
         feat_in = log_intensity(blurred)
     elif illum == "homomorphic":
         feat_in = homomorphic_spatial(log_intensity(blurred), sigma, gamma_l, gamma_h)
+    elif illum == "median":
+        feat_in = median_retinex(blurred, median_k)
     else:
         raise ValueError(f"illum không hợp lệ: {illum}")
 

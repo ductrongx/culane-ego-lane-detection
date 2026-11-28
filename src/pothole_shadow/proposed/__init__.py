@@ -1,3 +1,3 @@
-from .texture_seg import homomorphic_spatial, local_std, log_intensity, row_relative, texture_segment
+from .texture_seg import homomorphic_spatial, local_std, log_intensity, median_retinex, row_relative, texture_segment
 
-__all__ = ["homomorphic_spatial", "local_std", "log_intensity", "row_relative", "texture_segment"]
+__all__ = ["homomorphic_spatial", "local_std", "log_intensity", "median_retinex", "row_relative", "texture_segment"]
