@@ -64,7 +64,7 @@ def main() -> None:
         cv2.imwrite(str(out_dir / f"{s.sample_id}.jpg"), cv2.cvtColor(cv2.resize(ov, (THUMB_W, h)), cv2.COLOR_RGB2BGR),
                     [cv2.IMWRITE_JPEG_QUALITY, 80])
         fp_pct = 100.0 * float(m["fp"]) / max(int(lane.sum()), 1)
-        tiles.append((m["f1"], m["precision"], m["recall"], s.shadow_tier or "tier_1", s.sample_id, fp_pct))
+        tiles.append((m["f1"], m["precision"], m["recall"], (s.shadow_tier or "tier_1") if shadow is not None else "chưa_gán", s.sample_id, fp_pct))  # tier_1 mặc định khi chưa vẽ bóng
         if i % 50 == 0:
             print(f"{i}/{len(idx)}", flush=True)
 
@@ -89,7 +89,8 @@ Sắp xếp F1 tăng dần (tệ nhất ở đầu). Bấm vào ảnh để xem 
 <span style="background:#1e5aff">FN bỏ sót</span><span style="border:2px solid #fff">viền mặt đường</span>
 <span style="border:2px solid #ffdc00">viền bóng (vẽ tay)</span></p>
 <p>Lọc theo tầng bóng: <button onclick="f('')">tất cả</button><button onclick="f('tier_1')">tier_1</button>
-<button onclick="f('tier_2')">tier_2</button><button onclick="f('tier_3')">tier_3</button></p>
+<button onclick="f('tier_2')">tier_2</button><button onclick="f('tier_3')">tier_3</button>
+<button onclick="f('chưa_gán')">chưa gán nhãn bóng</button></p>
 <div class="grid">{cards}</div>
 <script>function f(t){{document.querySelectorAll('figure').forEach(e=>e.style.display=(!t||e.dataset.tier===t)?'':'none')}}</script>
 </body></html>"""
