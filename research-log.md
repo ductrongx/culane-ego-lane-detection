@@ -3,3 +3,4 @@
 - 2026-11-28 — H1 (E3+E4 tổng hợp): log giúp một phần, dự đoán "phẳng tới k=.3" bị bác bỏ.
 - 2026-11-28 — H1.1: xác nhận mép bóng là cơ chế gãy. Hướng: DEEPEN → H2 triệt mép bóng.
 - 2026-11-28 — H2: σ nhỏ = bền với bóng nhưng mất chính xác khi không bóng. Báo cáo to_human/report_2026-11-28.html. Tiếp: H3.
+- 2026-11-28 — H-L1 (ý của người dùng): loại vạch Hough — F1 không đổi; với P, Otsu dời ngưỡng nên FP chỉ dời chỗ.
