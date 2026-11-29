@@ -33,6 +33,59 @@ $$
 
 - **Vì sao thắng Otsu:** độ sáng chung $L$ được chuẩn hoá theo từng vùng → chịu được chiếu sáng biến thiên **chậm** (nắng nghiêng, gần sáng xa tối), và không bị ép chia đôi histogram.
 
+## So sánh B2 với Otsu (B0) trên cơ sở lý thuyết
+
+| Baseline | Ngưỡng tính từ đâu? | Bao nhiêu ngưỡng? |
+| --- | --- | --- |
+| B0 Otsu | histogram cả ảnh | 1 cho cả ảnh |
+| B1 Otsu + kiểm tra 2 đỉnh | histogram cả ảnh (+ được từ chối) | 1 hoặc không có |
+| **B2 Cục bộ ⭐** | **trung bình ô 75×75** | **1 cho MỖI pixel** |
+| B3 Trung vị | $0.9 \times$ trung vị mặt đường | 1 cho cả ảnh |
+
+### Khác biệt 1 — Phạm vi ngưỡng: hằng số $t$ vs hàm $t(x)$
+$$
+\text{Otsu: } I(x) \le t^* \qquad\qquad \text{B2: } I(x) < t(x) = \mu_W(x) - c
+$$
+Otsu dùng **một số** cho cả ảnh; B2 dùng **một bản đồ ngưỡng** thay đổi theo vị trí.
+
+### Khác biệt 2 — Giả định chiếu sáng (mô hình $I = R \cdot L$)
+Viết luật quyết định theo phản xạ $R$:
+$$
+\text{Otsu: } R(x) \le \frac{t^*}{L(x)} \qquad\qquad \text{B2: } R(x) < \mu_W(R) - \frac{c}{L(x)}
+$$
+- **Otsu:** ngưỡng trên $R$ là $t^*/L(x)$ — đổi theo chiếu sáng. Trong bóng $L$ nhỏ → ngưỡng trên $R$ rất lớn → **cả vùng bóng** thỏa điều kiện → tô hết. Otsu đúng chỉ khi $L$ **hằng số trên toàn ảnh**.
+- **B2:** phần chính $\mu_W(R)$ không phụ thuộc $L$; chỉ còn số hạng nhỏ $c/L$. B2 cần $L$ hằng số **chỉ trong ô $W$** — giả định yếu hơn nhiều.
+
+### Khác biệt 3 — Hàm mục tiêu và lỗi ép chia đôi
+- **Otsu** tối ưu $t^* = \arg\max_t\ \omega_0\omega_1(\mu_0 - \mu_1)^2$. Thừa số $\omega_0\omega_1 = \omega_0(1-\omega_0)$ lớn nhất tại $\omega_0 = 0.5$ → thiên vị chia đôi. Histogram 1 đỉnh Gauss (đường lành) cho $t^* = \mu$ → **tô 50% mặt đường** dù không có ổ gà.
+- **B2** không tối ưu gì. Trên đường lành đồng nhất, $I(x) \approx \mu_W(x)$ nên $I < \mu_W - c$ **không thỏa** → mặt nạ gần rỗng. Không có cơ chế ép chia đôi.
+
+### Khác biệt 4 — Mất cân bằng lớp (ổ gà ≈ 1.5% mặt đường)
+- **Otsu:** lớp ổ gà quá nhỏ ($\omega_0 \approx 0.015$ → $\omega_0\omega_1 \approx 0.015$ so với $0.25$ khi chia đôi) → không thắng được nghiệm chia đôi.
+- **B2:** chỉ cần ổ gà nhỏ hơn ô. Nếu ổ gà chiếm tỉ lệ $\rho$ diện tích ô và tối hơn đường $\Delta$ mức xám thì
+$$
+\mu_W = I_{\text{đường}} - \rho\,\Delta
+$$
+pixel ổ gà bị tô khi $\Delta - \rho\Delta > c \iff \Delta(1-\rho) > c$. Tỉ lệ toàn ảnh không quan trọng, chỉ cần $\rho$ nhỏ (ổ gà nhỏ hơn ô).
+
+### Khác biệt 5 — Thông tin sử dụng
+- **Otsu:** chỉ histogram → **bỏ vị trí** (pixel tối giữa vùng phẳng hay giữa vùng lởm chởm đều như nhau).
+- **B2:** dùng **lân cận không gian** $W(x)$ → biết pixel "tối so với xung quanh".
+
+### Khác biệt 6 — Tham số và chi phí
+| | Otsu (B0) | B2 |
+| --- | --- | --- |
+| Tham số | Không có (tự động) | $b$, $c$ — phải chọn trên DEV |
+| Chi phí | $O(N + 256)$ | $O(N)$ nhờ box filter |
+
+### Đối chiếu thực nghiệm (DEV `tier_1`, notebook 02 §6.1)
+| | Precision | IoU | Sai số % hư hỏng |
+| --- | --- | --- | --- |
+| B0 Otsu | 0.04 (≈ tỉ lệ diện tích ổ gà → ngang đoán ngẫu nhiên) | 0.04 | ~49 |
+| B2 | **0.23** | **0.10** | **2.8** |
+
+Khớp Khác biệt 3: B0 tô ~nửa mặt đường; B2 không bị ép chia đôi.
+
 ## 3 điểm gãy
 
 **Gãy 1 — Bỏ sót ổ gà trong bóng (FN).** Ngưỡng thật trên phản xạ là $c/L$. Trong bóng $L = k L_0$ nên ngưỡng phóng to $1/k$ lần ($k = 0.4$ → ổ gà phải tối hơn **2.5 lần** mới bị bắt). Nguyên nhân: $c$ là hằng số **cộng**, còn bóng tác động theo phép **nhân**.
