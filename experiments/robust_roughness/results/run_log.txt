@@ -1,0 +1,31 @@
+
+
+== inflation
+condition  none   soft  sharp  dapple
+measure                              
+mad         1.0  1.086  1.117   1.385
+sigma_w     1.0  1.044  1.131   3.234
+
+== auc
+condition   none   soft  sharp  dapple
+measure                               
+mad        0.858  0.830  0.822   0.814
+sigma_w    0.905  0.896  0.834   0.694
+
+== auc_vs_shadow_road
+condition  none   soft  sharp  dapple
+measure                              
+mad         NaN  0.778  0.767   0.774
+sigma_w     NaN  0.877  0.790   0.670
+
+== p_median
+condition   none   soft  sharp  dapple
+measure                               
+mad        0.018  0.027  0.039   0.193
+sigma_w    0.018  0.027  0.039   0.193
+
+== p_over_half
+condition  none  soft  sharp  dapple
+measure                             
+mad         0.0   0.0    0.0   0.005
+sigma_w     0.0   0.0    0.0   0.005
