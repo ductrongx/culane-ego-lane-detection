@@ -1,3 +1,138 @@
+# Ngưỡng thích nghi cục bộ (B2 — `adaptive_local`)
+
+> [!quote] Bản chất
+> So mỗi pixel với **trung bình vùng quanh nó** thay vì một ngưỡng chung cho cả ảnh. Thuộc họ ngưỡng cục bộ kinh điển: Niblack ($t = \mu_W + k\sigma_W$), Sauvola ($t = \mu_W(1 + k(\sigma_W/R - 1))$), Bradley & Roth (trung bình cục bộ qua ảnh tích phân). B2 tương đương `cv2.adaptiveThreshold(..., ADAPTIVE_THRESH_MEAN_C)` nhưng chỉ tính trung bình trên mặt đường.
+
+## Công thức
+
+**(1) Trung bình cục bộ có mặt nạ** (tích chập chuẩn hoá):
+$$
+\mu_W(x) = \frac{\sum_{y \in W(x)} I(y)\,M(y)}{\sum_{y \in W(x)} M(y)} = \frac{\text{box}(I \cdot M)}{\text{box}(M)}
+$$
+
+**(2) Luật quyết định:**
+$$
+\text{ổ gà}(x) \iff I(x) < \mu_W(x) - c
+$$
+
+| Kí hiệu | Ý nghĩa | Giá trị trong code |
+| --- | --- | --- |
+| $W(x)$ | Cửa sổ $b \times b$ quanh pixel $x$ | $b = 75$ |
+| $M$ | Mặt nạ mặt đường (1 = mặt đường) | `lane_mask` |
+| $c$ | Độ lệch tối thiểu (offset, hằng số cộng) | $c = 5$ mức xám |
+
+- **Tốc độ:** $O(1)$ mỗi pixel nhờ box filter, không phụ thuộc $b$.
+- Chia cho $\text{box}(M)$ để pixel ngoài mặt đường (lề, cỏ) không kéo lệch $\mu_W$ ở mép làn.
+
+## Cơ chế theo mô hình $I = R \cdot L$
+
+Giả sử chiếu sáng $L$ gần như hằng số trong $W$, khi đó $\mu_W(I) = L\,\mu_W(R)$ và:
+$$
+I < \mu_W(I) - c \iff R < \mu_W(R) - \frac{c}{L}
+$$
+
+- **Vì sao thắng Otsu:** độ sáng chung $L$ được chuẩn hoá theo từng vùng → chịu được chiếu sáng biến thiên **chậm** (nắng nghiêng, gần sáng xa tối), và không bị ép chia đôi histogram.
+
+## So sánh B2 với Otsu (B0) trên cơ sở lý thuyết
+
+| Baseline | Ngưỡng tính từ đâu? | Bao nhiêu ngưỡng? |
+| --- | --- | --- |
+| B0 Otsu | histogram cả ảnh | 1 cho cả ảnh |
+| B1 Otsu + kiểm tra 2 đỉnh | histogram cả ảnh (+ được từ chối) | 1 hoặc không có |
+| **B2 Cục bộ ⭐** | **trung bình ô 75×75** | **1 cho MỖI pixel** |
+| B3 Trung vị | $0.9 \times$ trung vị mặt đường | 1 cho cả ảnh |
+
+### Khác biệt 1 — Phạm vi ngưỡng: hằng số $t$ vs hàm $t(x)$
+$$
+\text{Otsu: } I(x) \le t^* \qquad\qquad \text{B2: } I(x) < t(x) = \mu_W(x) - c
+$$
+Otsu dùng **một số** cho cả ảnh; B2 dùng **một bản đồ ngưỡng** thay đổi theo vị trí.
+
+### Khác biệt 2 — Giả định chiếu sáng (mô hình $I = R \cdot L$)
+Viết luật quyết định theo phản xạ $R$:
+$$
+\text{Otsu: } R(x) \le \frac{t^*}{L(x)} \qquad\qquad \text{B2: } R(x) < \mu_W(R) - \frac{c}{L(x)}
+$$
+- **Otsu:** ngưỡng trên $R$ là $t^*/L(x)$ — đổi theo chiếu sáng. Trong bóng $L$ nhỏ → ngưỡng trên $R$ rất lớn → **cả vùng bóng** thỏa điều kiện → tô hết. Otsu đúng chỉ khi $L$ **hằng số trên toàn ảnh**.
+- **B2:** phần chính $\mu_W(R)$ không phụ thuộc $L$; chỉ còn số hạng nhỏ $c/L$. B2 cần $L$ hằng số **chỉ trong ô $W$** — giả định yếu hơn nhiều.
+
+### Khác biệt 3 — Hàm mục tiêu và lỗi ép chia đôi
+- **Otsu** tối ưu $t^* = \arg\max_t\ \omega_0\omega_1(\mu_0 - \mu_1)^2$. Thừa số $\omega_0\omega_1 = \omega_0(1-\omega_0)$ lớn nhất tại $\omega_0 = 0.5$ → thiên vị chia đôi. Histogram 1 đỉnh Gauss (đường lành) cho $t^* = \mu$ → **tô 50% mặt đường** dù không có ổ gà.
+- **B2** không tối ưu gì. Trên đường lành đồng nhất, $I(x) \approx \mu_W(x)$ nên $I < \mu_W - c$ **không thỏa** → mặt nạ gần rỗng. Không có cơ chế ép chia đôi.
+
+### Khác biệt 4 — Mất cân bằng lớp (ổ gà ≈ 1.5% mặt đường)
+- **Otsu:** lớp ổ gà quá nhỏ ($\omega_0 \approx 0.015$ → $\omega_0\omega_1 \approx 0.015$ so với $0.25$ khi chia đôi) → không thắng được nghiệm chia đôi.
+- **B2:** chỉ cần ổ gà nhỏ hơn ô. Nếu ổ gà chiếm tỉ lệ $\rho$ diện tích ô và tối hơn đường $\Delta$ mức xám thì
+$$
+\mu_W = I_{\text{đường}} - \rho\,\Delta
+$$
+pixel ổ gà bị tô khi $\Delta - \rho\Delta > c \iff \Delta(1-\rho) > c$. Tỉ lệ toàn ảnh không quan trọng, chỉ cần $\rho$ nhỏ (ổ gà nhỏ hơn ô).
+
+### Khác biệt 5 — Thông tin sử dụng
+- **Otsu:** chỉ histogram → **bỏ vị trí** (pixel tối giữa vùng phẳng hay giữa vùng lởm chởm đều như nhau).
+- **B2:** dùng **lân cận không gian** $W(x)$ → biết pixel "tối so với xung quanh".
+
+### Khác biệt 6 — Tham số và chi phí
+| | Otsu (B0) | B2 |
+| --- | --- | --- |
+| Tham số | Không có (tự động) | $b$, $c$ — phải chọn trên DEV |
+| Chi phí | $O(N + 256)$ | $O(N)$ nhờ box filter |
+
+### Đối chiếu thực nghiệm (DEV `tier_1`, notebook 02 §6.1)
+| | Precision | IoU | Sai số % hư hỏng |
+| --- | --- | --- | --- |
+| B0 Otsu | 0.04 (≈ tỉ lệ diện tích ổ gà → ngang đoán ngẫu nhiên) | 0.04 | ~49 |
+| B2 | **0.23** | **0.10** | **2.8** |
+
+Khớp Khác biệt 3: B0 tô ~nửa mặt đường; B2 không bị ép chia đôi.
+
+## 3 điểm gãy
+
+**Gãy 1 — Bỏ sót ổ gà trong bóng (FN).** Ngưỡng thật trên phản xạ là $c/L$. Trong bóng $L = k L_0$ nên ngưỡng phóng to $1/k$ lần ($k = 0.4$ → ổ gà phải tối hơn **2.5 lần** mới bị bắt). Nguyên nhân: $c$ là hằng số **cộng**, còn bóng tác động theo phép **nhân**.
+
+**Gãy 2 — Dải báo nhầm dọc mép bóng (FP).** Xét mép bóng sắc, phía nắng sáng $I_n$, phía bóng sáng $I_s$. Pixel trong bóng cách mép $d$ có cửa sổ trùm một phần vùng nắng:
+$$
+\mu_W = I_s + (I_n - I_s)\left(\frac12 - \frac{d}{b}\right), \quad 0 \le d < \frac{b}{2}
+$$
+Pixel bị tô khi $\mu_W - I_s > c$:
+$$
+d < b\left(\frac12 - \frac{c}{I_n - I_s}\right) \approx \frac{b}{2} \quad \text{(bóng đậm)}
+$$
+→ một dải FP rộng gần $b/2$ phía trong bóng. Kiểm chứng số ($I_n = 150$, $k = 0.4$, $b = 75$, $c = 5$): công thức cho $d < 33.3$ px, mô phỏng 1 chiều cho dải 200 → 232 (33 px).
+
+**Gãy 3 — Đốm bóng nhỏ hơn cửa sổ (FP).** Bóng lá lốm đốm cỡ ổ gà đúng là "tối hơn xung quanh" → bị tô y như ổ gà. Luật (2) chỉ dùng độ tối, không phân biệt được hai trường hợp.
+
+# Ngưỡng cục bộ trong miền log (B2_log — đề xuất)
+
+> [!quote] Ý tưởng
+> Sửa **Gãy 1** bằng cách so sánh theo **tỉ lệ** thay vì hiệu: lấy $\ln$ trước rồi mới áp luật của B2.
+
+## Công thức
+
+$$
+\text{ổ gà}(x) \iff \ln I(x) - \mu_W(\ln I)(x) < -c'
+$$
+
+tương đương $I(x) / \text{geomean}_W(I) < e^{-c'}$ (so với trung bình nhân cục bộ).
+
+## Vì sao $L$ triệt tiêu
+
+$\ln I = \ln R + \ln L$. Nếu $L$ hằng số trong $W$ thì $\mu_W(\ln L) = \ln L$, do đó:
+$$
+\ln I - \mu_W(\ln I) = \ln R - \mu_W(\ln R)
+$$
+→ luật quyết định **chỉ còn phụ thuộc phản xạ $R$**, không phụ thuộc độ đậm của bóng. Ổ gà trong bóng được xử lý giống ổ gà ngoài nắng (sửa Gãy 1).
+
+## Giới hạn (dự đoán có thể kiểm chứng)
+
+- **Gãy 2 vẫn còn.** Tại mép bóng, $\ln L$ nhảy bậc $-\ln k$; áp lại công thức dải mép với $I_n - I_s$ thay bằng $-\ln k$:
+$$
+d < b\left(\frac12 - \frac{c'}{-\ln k}\right) \approx \frac{b}{2}
+$$
+Mô phỏng ($k = 0.4$, $c' = 0.05$): dải 200 → 232, **y như B2**.
+- **Gãy 3 vẫn còn:** đốm bóng nhỏ vẫn là "tối hơn xung quanh" về tỉ lệ.
+- **Dự đoán thí nghiệm:** trên bóng nhân tạo $k \to 0.4$, recall trong bóng của B2_log cao hơn B2; FP dọc mép bóng gần như không đổi.
+
 # Homophopic Filtering
 
 ## Biến đổi
@@ -72,6 +207,27 @@ $$g = \gamma_H f - (\gamma_H - \gamma_L)\,(G_\sigma * f), \quad f = \ln I, \quad
 | $M$        | Kích thước một cạnh ảnh sau khi pad               |
 | px         | Đơn vị pixel                                      |
 
+## Homomorphic là dạng tổng quát của B2_log
+
+Chọn $\gamma_H = 1,\ \gamma_L = 0$ trong dạng không gian:
+$$
+g = \ln I - G_\sigma * \ln I
+$$
+Đây chính là đại lượng $\ln I - \mu_W(\ln I)$ của B2_log, chỉ khác nhân làm mờ (Gauss $G_\sigma$ thay cho box $W$). Vậy:
+
+- **B2_log** = homomorphic ($\gamma_L = 0$) + ngưỡng trên $g$
+- **P** = homomorphic + đo độ nhám $\sigma_W$ trên $g$ + ngưỡng
+
+| Bước | Thêm gì | Sửa gì |
+| --- | --- | --- |
+| B0 Otsu | Ngưỡng toàn cục | (điểm xuất phát) |
+| B2 | Ngưỡng theo trung bình cục bộ | Chiếu sáng không đều |
+| B2_log | $\ln$ trước (≡ homomorphic $\gamma_L = 0$) | Ngưỡng phụ thuộc $L$ → bỏ sót trong bóng |
+| P | Đo $\sigma_W$ thay vì độ lệch so với trung bình | Ổ gà sáng hơn đường, đốm bóng tối đều |
+| P+ | Xử lý mép bóng | Dải FP rộng ≈ $b/2$ (B2, B2_log, P đều mắc) |
+
+$\gamma_L > 0$ giữ lại một phần thành phần chiếu sáng; khi $\gamma_L = 0$, $\gamma_H > 1$ chỉ nhân cả $g$ lên một hằng số nên không đổi kết quả của luật ngưỡng (sau khi chỉnh $c'$ tương ứng), nhưng ảnh hưởng tới $\sigma_W$ ở bước P.
+
 # Đo độ nhám bằng Độ lệch chuẩn cục bộ (Local Standard Deviation - $\sigma_W$)
 
 
@@ -93,6 +249,125 @@ $$g = \gamma_H f - (\gamma_H - \gamma_L)\,(G_\sigma * f), \quad f = \ln I, \quad
 - **2 điểm gãy (Break points) cần lưu ý:**
     1. _Biên bóng đổ sắc nét:_ Lọc Homomorphic chỉ khử được ánh sáng biến thiên mượt, còn rìa bóng đổ gắt tạo ra bước nhảy bậc thang làm $\sigma_W$ tăng vọt thành một dải nhiễu dọc theo viền bóng (FP).
     2. _Nhiễu cảm biến trong bóng quá tối:_ Khi cường độ sáng $I$ tụt xuống dưới ngưỡng sàn nhiễu $I^*$, nhiễu đọc/lượng tử hóa bị khuếch đại trong miền log, khiến nền đường tối trông như bị nhám (FP).
+# Chuẩn hoá độ nhám theo hàng (P_row) — vì sao gom theo hàng ngang
+
+> [!quote] Luật ngưỡng của P_row
+> $$
+> \text{ổ gà}(x,y) \iff \frac{\sigma_W(x,y)}{m(y)} > 2 \ \ \textbf{VÀ}\ \ \sigma_W(x,y) > 0.05,
+> \qquad m(y) = \text{median}\{\sigma_W(x', y) : (x', y) \in \text{mặt đường}\}
+> $$
+> Vế trái (tương đối) trả lời "**ở đâu** nhám bất thường"; vế phải (tuyệt đối) trả lời "**có** gì bất thường không" — mọi ngưỡng tương đối đều luôn tìm thấy gì đó trên đường lành.
+
+## Đặt bài toán
+Gọi $b(x,y)$ là độ nhám của **đường lành** tại vị trí đó. Bộ chuẩn hoá lý tưởng là $m = b(x,y)$: đường lành cho tỉ số $\approx 1$, ổ gà cho tỉ số $\gg 1$.
+Lấy trung vị trên một tập pixel $N$ (hàng, cột hoặc ô vuông) thì $m$ lệch khỏi $b(x,y)$ vì hai nguồn:
+1. **Lệch nền:** các pixel trong $N$ có nền khác nền tại $(x,y)$.
+2. **Nhiễm:** trong $N$ có thứ không phải nền (ổ gà, vạch sơn, ...). Trung vị chỉ chịu được khi phần nhiễm $< 50\%$.
+
+## Bổ đề 1 — Mỗi hàng ảnh là một đường cùng khoảng cách
+**Giả thiết:** mặt đường phẳng; camera cố định trên xe, độ cao $h$, tiêu cự $f$, không nghiêng ngang (roll $= 0$).
+Theo mô hình camera lỗ kim, điểm trên mặt đường cách camera $Z$ hiện ở hàng
+$$
+y - y_{\text{chân trời}} = \frac{f\,h}{Z} \quad\Longrightarrow\quad Z = \frac{f\,h}{y - y_{\text{chân trời}}}
+$$
+$Z$ **chỉ phụ thuộc $y$**: mọi pixel cùng hàng cách camera bằng nhau. Một cột chạy qua mọi $y$ nên chứa mọi khoảng cách từ sát xe tới chân trời.
+
+## Bổ đề 2 — Độ nhám nền chỉ phụ thuộc hàng
+Đường lành là kết cấu **đồng nhất trên mặt đất** (hạt đá cỡ $g$ như nhau). Trên ảnh:
+- một hạt đá rộng $g\,f/Z$ pixel → ở xa hạt nhỏ lại;
+- cửa sổ $w \times w$ pixel phủ mảng đất rộng $\approx w\,Z/f$ → ở xa gom nhiều hạt hơn, cộng thêm độ mờ ống kính → kết cấu bị làm phẳng.
+
+Do đó $\sigma_W$ của đường lành giảm khi $Z$ tăng và
+$$
+b(x,y) = b\big(Z(y)\big) = b(y)
+$$
+(Đo trên 50 ảnh DEV không ổ gà: trung vị $\sigma_W$ ≈ 0.027 ở xa, ≈ 0.052 ở gần.)
+
+## Nguồn 1 — Lệch nền: hàng bằng 0, cột lệch có hệ thống
+$$
+m_{\text{hàng}} = \text{median}_{x'}\, b(y) = b(y)
+\qquad\qquad
+m_{\text{cột}} = \text{median}_{y'}\, b(y') \approx b(y_{\text{giữa}})
+$$
+Với cột, đường lành tại hàng $y$ có tỉ số $b(y) / b(y_{\text{giữa}}) \ne 1$:
+- **gần camera** $b(y) > b(y_{\text{giữa}})$ → đường lành đã có tỉ số $> 1$ → dễ vượt 2 → **tô nhầm (FP)**;
+- **xa camera** $b(y) < b(y_{\text{giữa}})$ → mẫu số bị thổi phồng → ổ gà khó vượt 2 → **bỏ sót (FN)**.
+
+## Nguồn 2 — Nhiễm: theo hướng của vật trên đường
+| Vật | Hướng trên mặt đất | Hướng trên ảnh | Hại cho |
+| --- | --- | --- | --- |
+| Vạch sơn, mép làn | dọc đường | gần dọc (hội tụ về điểm tụ) | **cột** (cột trùng vạch: nhiễm gần 100%) |
+| Vệt bánh xe, nứt dọc | dọc | gần dọc | **cột** |
+| Bóng cột điện, nứt ngang, khe nối | ngang | ngang | **hàng** |
+| Ổ gà | gọn, không hướng | dẹt theo chiều dọc (phối cảnh nén chiều dọc) | cả hai đều nhỏ |
+
+Trên đường bộ, vật **dọc** phổ biến (vạch sơn, mép làn có ở hầu hết ảnh); vật ngang chỉ thỉnh thoảng → hàng ít bị nhiễm hơn trong trường hợp thường gặp.
+Riêng ổ gà **không** quyết định thắng thua: phần ổ gà trong hàng lẫn trong cột thường $< 50\%$; ở xa đường hẹp lại nên cột thậm chí có thể nhỉnh hơn.
+
+## Kết luận
+| | Hàng ngang | Cột dọc |
+| --- | --- | --- |
+| Lệch nền (phối cảnh) | **0** (Bổ đề 1, 2) | có hệ thống: gần → FP, xa → FN |
+| Nhiễm bởi vật dọc (phổ biến) | rất ít | có thể ≈ 100% |
+| Nhiễm bởi vật ngang (ít gặp) | có thể nhiều | ít |
+| Nhiễm bởi ổ gà | nhỏ | nhỏ |
+
+> Hàng ngang trùng với **đường cùng khoảng cách** của camera nên nền đồng nhất, và **cắt ngang** các cấu trúc dọc phổ biến trên đường nên ít bị nhiễm.
+
+**Hệ quả kiểm chứng được:** (a) cột thua nhiều nhất ở **recall vùng xa camera**; (b) cột có lợi trên ảnh có bóng/vết nằm ngang.
+Đối chiếu: `experiments/p_neighborhood/analysis.md` (DEV: F1 hàng .363, cột .289; recall nửa xa .400 so với .289).
+
+**Ô vuông** ($b \times b$ quanh $x$) không lệch nền nếu ô nhỏ, nhưng bị **nhiễm bởi chính ổ gà** khi ô không đủ lớn so với vùng nhám của ổ gà (lỗi $\rho$, xem mục B2) — ô 75 px gần như mất hết ổ gà lớn.
+
+## So sánh các cách gom pixel (vùng lân cận $N$ của bộ chuẩn hoá)
+
+Mọi biến thể dùng chung: $g = \ln I - \text{median}_{15}(\ln I)$, $\sigma_W$ ô $31 \times 31$, vế tuyệt đối $\sigma_W > 0.05$, hậu xử lý (mở 7, đóng 7, bỏ vùng $< 300$ px). Chỉ khác vế tương đối:
+
+| Tên | Vùng lân cận | Luật (vế tương đối) |
+| --- | --- | --- |
+| **P_row** | hàng $y$ | $\dfrac{\sigma_W(x,y)}{m_{\text{hàng}}(y)} > 2,\quad m_{\text{hàng}}(y) = \text{median}_{x'}\,\sigma_W(x',y)$ |
+| P_col | cột $x$ | $\dfrac{\sigma_W(x,y)}{m_{\text{cột}}(x)} > 2,\quad m_{\text{cột}}(x) = \text{median}_{y'}\,\sigma_W(x,y')$ |
+| P_cross | chữ thập: hàng $y$ ∪ cột $x$ | $\dfrac{\sigma_W(x,y)}{\text{median}\{\sigma_W \text{ trên hàng } y \cup \text{cột } x\}} > 2$ |
+| P_and | hàng và cột | $\dfrac{\sigma_W}{m_{\text{hàng}}(y)} > 2 \ \textbf{VÀ}\ \dfrac{\sigma_W}{m_{\text{cột}}(x)} > 2$ |
+| P_or | hàng hoặc cột | $\dfrac{\sigma_W}{m_{\text{hàng}}(y)} > 2 \ \textbf{HOẶC}\ \dfrac{\sigma_W}{m_{\text{cột}}(x)} > 2$ |
+| P_sq$b$ | ô vuông $b \times b$ quanh $(x,y)$ | $\dfrac{\sigma_W(x,y)}{\text{median}\{\sigma_W(x',y') : \lvert x'-x\rvert, \lvert y'-y\rvert \le b/2\}} > 2$, $b \in \{75, 151, 301\}$ |
+
+Mọi trung vị chỉ lấy trên pixel mặt đường. $m_{\text{hàng}}$, $m_{\text{cột}}$ được làm trơn Gauss ($\sigma = 10$) dọc theo chiều còn lại.
+
+**Kết quả** (DEV, 393 ảnh có ổ gà + 200 ảnh không ổ gà, không bóng — `experiments/p_neighborhood`):
+
+| | Precision | Recall | **F1** | Recall nửa xa | Recall nửa gần | % ảnh không ổ gà để trống | % tô nhầm (ảnh không ổ gà) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B2 (độ tối) | .194 | .170 | .181 | .185 | .163 | 9.0 | 1.86 |
+| **P_row** | .376 | .350 | **.363** | **.400** | .329 | 5.5 | 3.27 |
+| P_col | .317 | .266 | .289 | .289 | .256 | 7.5 | 2.67 |
+| P_cross | .375 | .323 | .347 | .349 | .312 | 5.0 | 2.93 |
+| P_and | **.423** | .230 | .298 | .265 | .215 | **12.0** | **1.40** |
+| P_or | .315 | **.386** | .347 | **.424** | **.370** | 4.5 | 4.53 |
+| P_sq75 | .358 | .077 | .127 | .107 | .065 | 25.0 | .54 |
+| P_sq151 | .418 | .230 | .296 | .292 | .204 | 12.5 | 1.45 |
+| P_sq301 | .391 | .321 | .353 | .398 | .289 | 5.5 | 2.50 |
+
+- **Không cách nào thắng P_row về F1.** Trộn hàng/cột chỉ dịch điểm trên đường đánh đổi precision–recall:
+  P_and ≈ P_sq151 (ít tô nhầm, mất recall), P_or tăng recall nhưng tô nhầm nhiều nhất, P_cross nằm giữa P_col và P_row
+  (phần cột mang lệch phối cảnh vào — recall nửa xa tụt .400 → .349).
+- **Ô vuông nhỏ hỏng vì lỗi $\rho$**: recall ổ gà lớn của P_sq75 chỉ .05 (P_row .30).
+- Dùng P_and khi ứng dụng cần ít báo động giả (precision .423, tô nhầm trên đường sạch 1.40%).
+
+## Điểm gãy (giả thiết bị phá)
+- **Đường dốc / lượn sóng:** mặt đường không phẳng → hàng không còn là đường cùng khoảng cách.
+- **Camera nghiêng ngang (roll ≠ 0):** đường cùng khoảng cách thành đường xiên → cần xoay ảnh hoặc gom theo đường xiên.
+- **Bóng lá dày (đốm nhỏ, mép dày đặc)** — điểm gãy đã dự đoán, đo và giải thích:
+  - *Dự đoán* (trước khi chạy, `experiments/synthetic_shadow/protocol.md`): bóng dapple làm P_row tụt nhiều nhất trong 3 loại bóng.
+  - *Đo*: ở $k = 0.4$, recall P_row .318 → .061, độ giữ F1 .29 (bóng mềm .92). Độ nhám nền phồng: trung vị hàng ×3.55, cột ×3.10 (S-3).
+  - *Đã thử sửa, không được*: đổi vùng gom (cột, chữ thập, VÀ, HOẶC) → recall .048–.070 (S-3);
+    đổi cách đo độ nhám sang $\sqrt{\lambda_{\min}}$ của tensor cấu trúc → AUC .699 so với .694 của $\sigma_W$ (`experiments/roughness_measure`).
+  - *Giải thích*: mép đốm lá có ở mọi hướng và dày đặc → **độ nhám của chính đường lành tăng thật**, không phải vài pixel nhiễu,
+    nên mọi trung vị đều phồng. Đốm lá (~10–20 px) **trùng thang kích thước** với kết cấu ổ gà và nhỏ hơn ô đo 31 px,
+    nên trong ô các mép cong trông đẳng hướng như kết cấu — cả $\sigma_W$ lẫn $\lambda_{\min}$ đều không tách được.
+    Đây là giới hạn của hướng "đo độ nhám trong cửa sổ cỡ ổ gà".
+  - *Mức độ trong dữ liệu thật*: hiếm — 4/22 ảnh có bóng (EVAL tier 2–3 + extra) có độ vụn gần dapple (`experiments/shadow_edge_profile`).
+
 # Hậu xử lý (Otsu $\rightarrow$ Hình thái học $\rightarrow$ Lọc hình dạng)
 
 > [!quote] Otsu 
