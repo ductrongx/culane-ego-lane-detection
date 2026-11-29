@@ -1,38 +1,43 @@
 """
-Thu thập mẫu bổ sung "bóng che / chạm ổ gà" trên ảnh camera hành trình gắn trên xe (Dashcam).
+Thu thập mẫu bổ sung "bóng che / chạm ổ gà" từ các bộ dữ liệu công khai khác.
 
-Nguồn chính thức (chọn bằng --sources):
+Nguồn (chọn bằng --sources):
 
-  ird_dashcam  "IRD-Dataset" (Iraqi Road Defect Dataset, v1.0.0, CC BY 4.0) — nhánh Dashcam
-               Ahmed, Z. J., & Khafaji, H. K. (Zenodo, DOI: 10.5281/zenodo.21370736)
-               https://zenodo.org/records/21370736
-               Ảnh camera hành trình gắn trên xe nhìn dọc làn đường nhựa khô ban ngày (3840x2160),
-               đã xóa chữ GPS overlay và ẩn danh biển số, có nhãn polygon ổ gà (lớp 3: D40_Pothole).
-               Stream trực tiếp các file ảnh cần lấy từ archive Zenodo và cache gọn vào
-               data/raw/external/ird_dataset/ (không cần lưu nguyên file zip 2.5 GB trên đĩa).
+  keremberke   Roboflow "Pothole Detection - Dataset_90" (CC BY 4.0), mirror Hugging Face
+               https://huggingface.co/datasets/keremberke/pothole-segmentation
+               Ảnh điện thoại chụp mặt đường ban ngày, 640x640, nhãn polygon COCO.
 
-Với mỗi ảnh đã chọn (đã lọc trực quan + kiểm tra khoảng cách GPS >= 65m không trùng khung hình,
-có bóng lan can / tường / cây / xe che hoặc cắt ngang ổ gà), script tạo thư mục
+  tsu_uav      Tarleton State University "UAVpotholes" (Springer 2023), GitHub Releases v1.0
+               https://github.com/TSUrobotics/UAVpotholes/releases/tag/v1.0
+               Tập ảnh ổ gà đường nhựa ban ngày (đã lọc dHash không trùng KRM), nhãn polygon YOLO.
+               Đọc trực tiếp từng file cần dùng qua HTTP Range (không cần tải cả file zip ~2 GB).
+
+  pavement_g7  "PavementDamagesG-7" (Cali, Colombia; Results in Engineering 2026), Mendeley Data
+               https://doi.org/10.17632/yb65trwbd8.3
+               Ảnh camera stereo ZED 2i gắn xe 1920x1080, mask phân vùng cấp pixel (Pothole RGB 42,125,209).
+               Đọc trực tiếp qua HTTP Range (không cần tải cả file zip ~208 MB).
+
+Với mỗi ảnh đã chọn (lọc bằng mắt: có bóng cây / cột / người che hoặc chạm ổ gà), tạo
 data/additional_shadow_samples/<sample_id>/ gồm:
-    <sample_id>_RAW.jpg      ảnh gốc từ camera xe (giữ nguyên byte)
-    <sample_id>_POTHOLE.png  mask ổ gà nhị phân (0/255), raster hóa từ nhãn polygon gốc
-    <sample_id>_LANE.png     mask mặt đường NHÁP (mô hình hóa cả mặt nhựa nắng & mặt nhựa trong bóng xanh,
-                             loại bầu trời, cây cối, xe màu) -> kiểm tra/tỉa lại bằng công cụ gán nhãn
-    <sample_id>_SHADOW.png   KHÔNG tạo tự động -> vẽ tay bằng tools/shadow_annotator/app.py
-File LANE/SHADOW đã có sẵn sẽ KHÔNG bị ghi đè. Các dòng tương ứng được cập nhật trong
-data/metadata.csv với split = "extra", state = "EXT", route = "IRD".
+    <sample_id>_RAW.jpg      ảnh gốc (giữ nguyên byte)
+    <sample_id>_POTHOLE.png  mask ổ gà, raster hóa từ polygon của bộ gốc
+    <sample_id>_LANE.png     mask mặt đường NHÁP (tự động, loại cỏ/cây theo HSV) -> PHẢI kiểm tra/sửa tay
+    <sample_id>_SHADOW.png   KHÔNG tạo ở đây -> vẽ tay bằng tools/shadow_annotator/app.py
+File LANE/SHADOW đã có sẽ KHÔNG bị ghi đè. Các dòng tương ứng được thêm/cập nhật trong
+data/metadata.csv với split = "extra", state = "EXT".
 
-Chạy lại an toàn nhiều lần:
+Chạy lại được nhiều lần. Nếu chạy lại 02_prepare_metadata.py (tạo metadata từ đầu) thì cần chạy lại
+script này và 03_calculate_tiers_from_masks.py.
+
     python scripts/04_collect_additional_shadow_samples.py
 """
 import argparse
-import struct
-import subprocess
-import shutil
+import http.client
+import json
 import sys
+import urllib.parse
 import urllib.request
 import zipfile
-import zlib
 from pathlib import Path
 
 import cv2
@@ -48,35 +53,72 @@ SPLIT_NAME = "extra"
 UA = {"User-Agent": "Mozilla/5.0"}
 
 # ---------------------------------------------------------------------------------------------
-# 17 cảnh Dashcam đường nhựa khô ban ngày từ IRD-Dataset (3840x2160, cách nhau >= 65m theo GPS)
-# Mỗi phần tử: (tên gốc không đuôi, ghi chú loại bóng & vị trí ổ gà)
+# Danh sách ảnh đã chọn: (split của bộ gốc, tên file gốc không đuôi, ghi chú loại bóng)
 # ---------------------------------------------------------------------------------------------
-IRD_DASHCAM_SELECTED = [
-    ("Dash_0002", "bóng sọc chéo của lan can cầu đổ qua ổ gà lớn tiền cảnh"),
-    ("Dash_0073", "bóng hàng cây và bờ kè phủ rộng làn đường, che trọn ổ gà trái và cắt ổ gà phải"),
-    ("Dash_0075", "mép bóng sắc cắt dọc chính giữa ổ gà bên trái, ổ gà nhỏ bên phải ngoài nắng"),
-    ("Dash_0077", "ổ gà hình chữ V tiền cảnh chìm phần lớn trong bóng đậm, mép bóng cắt nhánh phải"),
-    ("Dash_0079", "mép bóng chéo chạm sát và cắt qua cụm 2 ổ gà giữa làn đường"),
-    ("Dash_0080", "bóng tường chắn ven đường kết hợp bóng xe đi ngang, mép bóng sắc cắt đôi ổ gà"),
-    ("Dash_0083", "mép bóng cắt đôi ổ gà bên trái, cạnh ổ gà lớn bên phải nằm ngoài nắng"),
-    ("Dash_0084", "bóng cây/biển báo ven đường kết hợp bóng xe phủ ngang qua ổ gà"),
-    ("Dash_0087", "ổ gà ngang kéo dài bị mép bóng sắc cắt một phần ba bên trái"),
-    ("Dash_0097", "ổ gà lớn hình chữ T tiền cảnh bị mép bóng sắc cắt đôi (nửa bóng đậm, nửa nắng)"),
-    ("Dash_0112", "mép bóng chéo sắc nét cắt qua ổ gà dọc giữa mặt đường"),
-    ("Dash_0119", "bóng xe sedan bạc kết hợp bóng đổ bên trái cắt trực tiếp qua cả 2 ổ gà"),
-    ("Dash_0140", "ổ gà lớn nằm trọn trong bóng đậm bên trái, ổ gà nhỏ bên phải ngoài nắng"),
-    ("Dash_0149", "cụm 3 ổ gà: 1 ổ gà rất lớn chìm trọn trong bóng đậm, 2 ổ gà bên phải ngoài nắng"),
-    ("Dash_0249", "đường nội đô hai chiều, ổ gà nằm trọn trong vùng bóng đổ trước xe ngược chiều"),
-    ("Dash_0801", "bóng dải chéo của lan can cầu phủ trực tiếp lên ổ gà bên trái làn đường"),
-    ("Dash_0965", "bóng xe ô tô vàng ngược chiều đổ trực tiếp cắt đôi ổ gà tiền cảnh"),
+KRM_SELECTED = [
+    ("train", "img_0045", "bóng lá lốm đốm phủ ổ gà"),
+    ("train", "img_0113", "bóng cây đậm phủ ổ gà"),
+    ("train", "img_0089", "bóng dải (thân cây) cắt qua ổ gà"),
+    ("train", "img_0062", "bóng cây phủ một phần ổ gà"),
+    ("train", "img_0049", "mép bóng cây chạm ổ gà"),
+    ("train", "img_0119", "bóng lá lốm đốm phủ 2 ổ gà"),
+    ("train", "img_0082", "bóng dải cắt qua ổ gà"),
+    ("train", "img_0004", "bóng lá lốm đốm phủ ổ gà"),
+    ("train", "img_0112", "bóng cây đậm phủ ổ gà"),
+    ("train", "img_0030", "bóng lá lốm đốm phủ ổ gà"),
+    ("train", "img_0080", "ổ gà nằm trong vùng bóng lốm đốm"),
+    ("train", "img_0095", "bóng lá nhạt lốm đốm"),
+    ("train", "img_0011", "bóng cột điện / dây cắt qua ổ gà"),
+    ("train", "img_0055", "bóng lá lốm đốm phủ ổ gà"),
+    ("train", "img_0029", "bóng cây + bóng người chạm ổ gà"),
+    ("train", "img_0056", "bóng lá lốm đốm phủ ổ gà"),
+    ("train", "img_0021", "bóng người phủ ổ gà"),
+    ("train", "img_0104", "bóng cây đậm phủ ổ gà"),
+    ("train", "img_0076", "bóng lá lốm đốm"),
+    ("train", "img_0028", "bóng thân cây sọc, ổ gà trong bóng"),
+    ("train", "img_0085", "bóng lá lốm đốm phủ nhiều ổ gà"),
+    ("train", "img_0013", "bóng lá lốm đốm phủ ổ gà"),
+    ("valid", "img_0053", "bóng cây chạm ổ gà"),
+    ("valid", "img_0050", "bóng lá lốm đốm phủ ổ gà"),
+    ("valid", "img_0091", "bóng lá lốm đốm phủ ổ gà"),
+    ("test", "img_0083", "bóng dải thân cây cắt qua ổ gà"),
+    ("test", "img_0118", "bóng lá lốm đốm phủ ổ gà"),
 ]
 
-IRD_LABELS_URL = "https://zenodo.org/records/21370736/files/IRD-Dataset_v1.0.0_labels_polygon.zip?download=1"
-IRD_DASHCAM_ZIP_URL = "https://zenodo.org/records/21370736/files/IRD-Dataset_v1.0.0_images_Dashcam.zip?download=1"
+# TSUrobotics/UAVpotholes (groundOnly_pothole): 20 ảnh lọc thủ công, dHash >= 17 so với KRM và nội bộ
+TSU_SELECTED = [
+    ("train", "potholes145", "góc nhìn đường nhựa, bóng tán cây lốm đốm phủ nhiều ổ gà"),
+    ("val", "potholes43", "bóng cây đậm cắt ngang ổ gà chính trên đường nhựa"),
+    ("train", "potholes165", "góc nhìn đường phố có xe đỗ, bóng tòa nhà/cây cắt qua ổ gà"),
+    ("train", "potholes81", "góc nhìn đường nhựa nông thôn, bóng cây đậm phủ nhóm ổ gà"),
+    ("train", "potholes33", "bóng cành cây cắt ngang 2 ổ gà trên đường nhựa nắng"),
+    ("train", "potholes44", "bóng tán cây lớn phủ toàn bộ ổ gà"),
+    ("train", "potholes58", "góc nhìn đường phố, bóng cây/hàng rào chéo chạm và phủ ổ gà"),
+    ("val", "potholes160", "bóng cây/cột lớn phủ trọn ổ gà trên mặt đường nắng"),
+    ("train", "potholes22", "làn đường nhựa có vạch, bóng đổ cắt ngang ổ gà"),
+    ("val", "potholes69", "bóng cành cây phủ toàn bộ ổ gà trên mặt đường"),
+    ("train", "potholes6", "bóng lá cây lốm đốm đậm phủ ổ gà"),
+    ("val", "potholes36", "bóng cây phủ nửa trên mặt đường và cắt ngang ổ gà"),
+    ("train", "potholes161", "bóng lá cây lốm đốm phủ trọn ổ gà"),
+    ("train", "potholes90", "bóng lá cây đổ lên ổ gà trên mặt đường"),
+    ("train", "potholes89", "bóng cây đậm cắt chéo sắc nét qua ổ gà"),
+    ("val", "potholes153", "mặt đường vạch vàng đôi, bóng đổ phủ nửa phải và ổ gà"),
+    ("train", "potholes149", "góc nhìn đường phố nhiều xe, bóng lề/tòa nhà phủ vùng ổ gà"),
+    ("train", "potholes201", "bóng cây lớn phủ toàn bộ 2 ổ gà trên mặt đường nắng"),
+    ("train", "potholes19", "bóng gầm xe ô tô chạm và phủ mép ổ gà"),
+    ("train", "potholes134", "bóng tán cây đậm phủ trọn ổ gà"),
+]
+
+# PavementDamagesG-7 (Mendeley 10.17632/yb65trwbd8.3): 3 cảnh 1920x1080 camera gắn xe, không trùng lặp thời gian
+G7_SELECTED = [
+    ("img_15-23-34-448710_d", "152334", "camera gắn xe 1920x1080, bóng cột điện chéo chạm/cắt ổ gà"),
+    ("img_15-23-14-430499_i", "152314", "camera gắn xe 1920x1080, bóng dải chéo sắc nét cắt ngang ổ gà"),
+    ("img_15-22-11-982045_d", "152211", "camera gắn xe 1920x1080, bóng lá cây lốm đốm phủ lên các ổ gà"),
+]
 
 
 # ---------------------------------------------------------------------------------------------
-# Tiện ích tạo mask ổ gà & mask mặt đường nháp cho góc nhìn camera xe (dashcam)
+# Tiện ích chung
 # ---------------------------------------------------------------------------------------------
 def fill_polys(shape, polys) -> np.ndarray:
     mask = np.zeros(shape, np.uint8)
@@ -88,74 +130,31 @@ def fill_polys(shape, polys) -> np.ndarray:
 
 
 def draft_lane_mask(img_bgr: np.ndarray, pothole: np.ndarray) -> np.ndarray:
-    """Mask mặt đường NHÁP thiết kế riêng cho ảnh camera gắn trên xe nhìn dọc làn đường:
-    Mô hình hóa đồng thời 2 cụm màu mặt nhựa ở dải đáy ảnh (nhựa ngoài nắng ấm & nhựa trong bóng râm ánh xanh),
-    loại bỏ bầu trời/đường chân trời, cây cỏ, tường chắn và xe cộ sặc sỡ, giữ vùng liên thông nối đáy ảnh."""
-    H, W = img_bgr.shape[:2]
-    sw, sh = 640, int(round(640 * H / W))
-    small = cv2.resize(img_bgr, (sw, sh), interpolation=cv2.INTER_AREA)
-    blur = cv2.GaussianBlur(small, (7, 7), 0)
-    hsv = cv2.cvtColor(blur, cv2.COLOR_BGR2HSV)
-    lab = cv2.cvtColor(blur, cv2.COLOR_BGR2LAB).astype(np.float32)
-
-    band = lab[int(0.68 * sh):int(0.98 * sh), int(0.06 * sw):int(0.94 * sw)]
-    L_band = band[:, :, 0]
-    p35 = np.percentile(L_band, 35)
-    p65 = np.percentile(L_band, 65)
-    dark_ab = band[L_band <= p35][:, 1:3]
-    bright_ab = band[L_band >= p65][:, 1:3]
-
-    def cluster_dist(pts_ab: np.ndarray) -> np.ndarray:
-        med = np.median(pts_ab, axis=0)
-        mad = np.maximum(np.median(np.abs(pts_ab - med), axis=0) * 1.4826, 6.0)
-        return np.linalg.norm((lab[:, :, 1:3] - med) / mad, axis=2)
-
-    ab_dist = np.minimum(cluster_dist(dark_ab), cluster_dist(bright_ab))
-
-    h_ch, s_ch, v_ch = cv2.split(hsv)
-    is_cool_shadow_hue = (h_ch >= 95) & (h_ch <= 132)
-    vegetation = (h_ch >= 28) & (h_ch <= 94) & (s_ch >= 38)
-    colorful_non_shadow = (~is_cool_shadow_hue) & (s_ch >= 52)
-    oversaturated_blue = is_cool_shadow_hue & (s_ch >= 175)
-    bright_sky_or_white_car = (v_ch >= 228) & (s_ch <= 35)
-    above_horizon = np.arange(sh)[:, None] < int(0.12 * sh)
-
-    road = (
-        (ab_dist <= 4.2)
-        & (~vegetation)
-        & (~colorful_non_shadow)
-        & (~oversaturated_blue)
-        & (~bright_sky_or_white_car)
-        & (~above_horizon)
-    )
-    road_u8 = (road.astype(np.uint8)) * 255
-
-    k_open = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
-    k_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
-    road_u8 = cv2.morphologyEx(road_u8, cv2.MORPH_OPEN, k_open)
-    road_u8 = cv2.morphologyEx(road_u8, cv2.MORPH_CLOSE, k_close)
-
-    n, labels, _, _ = cv2.connectedComponentsWithStats(road_u8, 8)
-    bottom_strip = labels[int(0.82 * sh):, int(0.10 * sw):int(0.90 * sw)]
-    vals, counts = np.unique(bottom_strip[bottom_strip > 0], return_counts=True)
-    if len(vals) > 0:
-        best_lbl = int(vals[int(np.argmax(counts))])
-        road_u8 = ((labels == best_lbl).astype(np.uint8)) * 255
-
-    cnts, _ = cv2.findContours(road_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    filled = np.zeros_like(road_u8)
-    cv2.drawContours(filled, cnts, -1, 255, -1)
-
-    full_lane = cv2.resize(filled, (W, H), interpolation=cv2.INTER_NEAREST)
-    return cv2.bitwise_or(full_lane, pothole)
+    """Mask mặt đường NHÁP: loại pixel thực vật (xanh lá), giữ thành phần liên thông lớn nhất, lấp lỗ.
+    Chỉ là bản nháp để tiết kiệm thời gian — bắt buộc kiểm tra & sửa tay trên công cụ gán nhãn."""
+    s = max(img_bgr.shape[:2]) / 640
+    hsv = cv2.cvtColor(cv2.GaussianBlur(img_bgr, (7, 7), 0), cv2.COLOR_BGR2HSV)
+    h, sat, v = cv2.split(hsv)
+    vegetation = (h >= 30) & (h <= 95) & (sat >= 45) & (v >= 30)
+    road = (~vegetation).astype(np.uint8) * 255
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(15 * s) | 1,) * 2)
+    road = cv2.morphologyEx(road, cv2.MORPH_OPEN, k)
+    road = cv2.morphologyEx(road, cv2.MORPH_CLOSE, k)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(road, 8)
+    if n > 1:
+        road = (lab == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))).astype(np.uint8) * 255
+    cs, _ = cv2.findContours(road, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = np.zeros_like(road)
+    cv2.drawContours(filled, cs, -1, 255, -1)
+    return cv2.bitwise_or(filled, pothole)  # ổ gà luôn thuộc mặt đường
 
 
 def rel(p: Path) -> str:
     return p.relative_to(WORKSPACE_DIR).as_posix()
 
 
-def write_sample(sid: str, raw_bytes: bytes, polys_fn, meta: dict, raw_ext: str = ".jpg") -> dict:
-    """Ghi RAW/POTHOLE/LANE(nháp) cho 1 mẫu và trả về dòng metadata. Giữ nguyên LANE/SHADOW nếu đã có."""
+def write_sample(sid, raw_bytes, polys_fn, meta, raw_ext=".jpg", pothole_mask=None) -> dict:
+    """Ghi RAW/POTHOLE/LANE(nháp) cho 1 mẫu và trả về dòng metadata. RAW giữ nguyên byte + đuôi gốc."""
     sdir = OUT_DIR / sid
     sdir.mkdir(parents=True, exist_ok=True)
     raw_path = sdir / f"{sid}_RAW{raw_ext}"
@@ -163,7 +162,7 @@ def write_sample(sid: str, raw_bytes: bytes, polys_fn, meta: dict, raw_ext: str 
     img = cv2.imdecode(np.frombuffer(raw_bytes, np.uint8), cv2.IMREAD_COLOR)
     H, W = img.shape[:2]
 
-    pothole = fill_polys((H, W), polys_fn(W, H))
+    pothole = pothole_mask if pothole_mask is not None else fill_polys((H, W), polys_fn(W, H))
     pothole_path = sdir / f"{sid}_POTHOLE.png"
     cv2.imwrite(str(pothole_path), pothole)
 
@@ -177,311 +176,226 @@ def write_sample(sid: str, raw_bytes: bytes, polys_fn, meta: dict, raw_ext: str 
     lane_px, pot_px = int(np.count_nonzero(lane)), int(np.count_nonzero(pothole))
     print(f"  + {sid}: {W}x{H}, {n_cc - 1} ổ gà, SHADOW {'đã có' if shadow_path.exists() else 'CHƯA VẼ'}")
     return {
-        "sample_id": sid,
-        "state": "EXT",
-        "route": meta["route"],
-        "width": W,
-        "height": H,
-        "has_raw": True,
-        "has_lane": True,
-        "has_pothole": pot_px > 0,
-        "has_crack": False,
-        "lane_pixels": lane_px,
-        "pothole_pixels": pot_px,
-        "pothole_count": n_cc - 1,
-        "crack_pixels": 0,
+        "sample_id": sid, "state": "EXT", "route": meta["route"], "width": W, "height": H,
+        "has_raw": True, "has_lane": True, "has_pothole": pot_px > 0, "has_crack": False,
+        "lane_pixels": lane_px, "pothole_pixels": pot_px, "pothole_count": n_cc - 1, "crack_pixels": 0,
         "pothole_ratio_percent": round(pot_px / lane_px * 100, 4) if lane_px else 0.0,
-        "raw_rel_path": rel(raw_path),
-        "lane_rel_path": rel(lane_path),
-        "pothole_rel_path": rel(pothole_path),
-        "crack_rel_path": "",
-        "split": SPLIT_NAME,
+        "raw_rel_path": rel(raw_path), "lane_rel_path": rel(lane_path), "pothole_rel_path": rel(pothole_path),
+        "crack_rel_path": "", "split": SPLIT_NAME,
         "shadow_rel_path": rel(shadow_path) if shadow_path.exists() else "",
-        "source": meta["source"],
-        "source_file": meta["source_file"],
-        "notes": meta["notes"],
+        "source": meta["source"], "source_file": meta["source_file"], "notes": meta["notes"],
     }
 
 
 # ---------------------------------------------------------------------------------------------
-# Bộ giải nén ZIP tuần tự qua luồng HTTP (hỗ trợ bit-3 data descriptor của Zenodo, dừng sớm ngay khi đủ ảnh)
+# Nguồn: Roboflow Dataset_90 (mirror keremberke trên Hugging Face)
 # ---------------------------------------------------------------------------------------------
-class _ZipStreamReader:
-    def __init__(self, fp):
-        self.fp = fp
-        self.buf = bytearray()
-
-    def fill_at_least(self, n: int) -> None:
-        while len(self.buf) < n:
-            chunk = self.fp.read(max(65536, n - len(self.buf)))
-            if not chunk:
-                raise EOFError("Unexpected EOF while streaming ZIP")
-            self.buf.extend(chunk)
-
-    def read_exact(self, n: int) -> bytes:
-        self.fill_at_least(n)
-        out = bytes(self.buf[:n])
-        del self.buf[:n]
-        return out
-
-    def skip_exact(self, n: int) -> None:
-        rem = n
-        if self.buf:
-            take = min(len(self.buf), rem)
-            del self.buf[:take]
-            rem -= take
-        while rem > 0:
-            chunk = self.fp.read(min(1048576, rem))
-            if not chunk:
-                raise EOFError("Unexpected EOF while skipping ZIP entry")
-            rem -= len(chunk)
-
-    def read_deflate_descriptor(self, keep: bool, is_zip64: bool) -> bytes:
-        dec = zlib.decompressobj(-15)
-        chunks = [] if keep else None
-        usize_actual = 0
-        csize_actual = 0
-        while not dec.eof:
-            if not self.buf:
-                chunk = self.fp.read(262144)
-                if not chunk:
-                    raise EOFError("Unexpected EOF inside deflate stream")
-                self.buf.extend(chunk)
-            inp = bytes(self.buf)
-            self.buf.clear()
-            out = dec.decompress(inp)
-            csize_actual += len(inp) - len(dec.unused_data)
-            usize_actual += len(out)
-            if keep and out:
-                chunks.append(out)
-            if dec.unused_data:
-                self.buf[:0] = dec.unused_data
-        tail = dec.flush()
-        if keep and tail:
-            chunks.append(tail)
-        usize_actual += len(tail)
-
-        self.fill_at_least(4)
-        if bytes(self.buf[:4]) == b"PK\x07\x08":
-            del self.buf[:4]
-        desc_sz = 20 if is_zip64 or csize_actual >= 0xFFFFFFFF or usize_actual >= 0xFFFFFFFF else 12
-        self.fill_at_least(24)
-        if bytes(self.buf[12:14]) == b"PK":
-            del self.buf[:12]
-        elif bytes(self.buf[20:22]) == b"PK":
-            del self.buf[:20]
-        else:
-            del self.buf[:desc_sz]
-        return b"".join(chunks) if keep else b""
+KRM_BASE = "https://huggingface.co/datasets/keremberke/pothole-segmentation/resolve/main/data"
 
 
-def _download_file(url: str, dest: Path) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    curl_bin = shutil.which("curl.exe") or shutil.which("curl")
-    if curl_bin:
-        subprocess.run([curl_bin, "-sSL", "--fail", url, "-o", str(dest)], check=True)
-    else:
-        req = urllib.request.Request(url, headers=UA)
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            dest.write_bytes(resp.read())
+def collect_keremberke():
+    dl = EXT_RAW_DIR / "keremberke_pothole_segmentation"
+    dl.mkdir(parents=True, exist_ok=True)
+    rows, splits = [], {}
+    for split, stem, note in KRM_SELECTED:
+        if split not in splits:
+            dest = dl / f"{split}.zip"
+            if not (dest.exists() and zipfile.is_zipfile(dest)):
+                print(f"[*] Tải {KRM_BASE}/{split}.zip")
+                req = urllib.request.Request(f"{KRM_BASE}/{split}.zip", headers=UA)
+                dest.write_bytes(urllib.request.urlopen(req, timeout=120).read())
+            z = zipfile.ZipFile(dest)
+            coco = json.loads(z.read(next(n for n in z.namelist() if n.endswith(".json"))))
+            anns = {}
+            for a in coco["annotations"]:
+                anns.setdefault(a["image_id"], []).append(a)
+            by_stem = {im["file_name"].split("_jpg.rf.")[0]: (im, anns.get(im["id"], [])) for im in coco["images"]}
+            splits[split] = (z, by_stem)
+        z, by_stem = splits[split]
+        if stem not in by_stem:
+            print(f"[!] Không thấy {split}/{stem} — bỏ qua")
+            continue
+        im_info, a_list = by_stem[stem]
+
+        def polys(W, H, a_list=a_list):
+            return [seg for a in a_list if isinstance(a.get("segmentation"), list) for seg in a["segmentation"]]
+
+        sid = f"EXT_KRM_{split}_{stem.replace('_', '')}"  # vd. EXT_KRM_train_img0045
+        rows.append(write_sample(sid, z.read(im_info["file_name"]), polys, {
+            "route": "KRM", "source": "roboflow_pothole_dataset90_ccby4",
+            "source_file": f"{split}/{im_info['file_name']}", "notes": note}))
+    return rows
 
 
-def _stream_extract_needed_images(url: str, needed_filenames: set, cache_img_dir: Path) -> None:
-    cache_img_dir.mkdir(parents=True, exist_ok=True)
-    remaining = {fn for fn in needed_filenames if not (cache_img_dir / fn).exists()}
-    if not remaining:
-        return
+class HttpRangeFile:
+    """File-like object đọc file zip từ xa qua HTTP Range (keep-alive), không cần tải toàn bộ archive."""
 
-    print(f"[*] Đang stream {len(remaining)} ảnh Dashcam từ Zenodo ({url})...")
-    curl_bin = shutil.which("curl.exe") or shutil.which("curl")
-    proc = None
-    resp = None
-    try:
-        if curl_bin:
-            proc = subprocess.Popen([curl_bin, "-sSL", url], stdout=subprocess.PIPE, bufsize=1024 * 1024)
-            fp = proc.stdout
-        else:
-            req = urllib.request.Request(url, headers=UA)
-            resp = urllib.request.urlopen(req, timeout=120)
-            fp = resp
+    def __init__(self, url: str):
+        self.pos = 0
+        req = urllib.request.Request(url, headers={**UA, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            self.final_url = resp.geturl()
+            self.size = int(resp.headers["Content-Range"].split("/")[-1])
+        parsed = urllib.parse.urlparse(self.final_url)
+        self.host = parsed.netloc
+        self.path = parsed.path + ("?" + parsed.query if parsed.query else "")
+        self.conn = http.client.HTTPSConnection(self.host, timeout=60)
 
-        sr = _ZipStreamReader(fp)
-        while remaining:
-            sig = sr.read_exact(4)
-            if sig in (b"PK\x01\x02", b"PK\x05\x06"):
-                break
-            if sig != b"PK\x03\x04":
-                raise RuntimeError(f"Invalid ZIP local header signature: {sig!r}")
-            hdr = sr.read_exact(26)
-            _, flag, method, _, _, _, csize, usize, namelen, extralen = struct.unpack("<HHHHHIIIHH", hdr)
-            name = sr.read_exact(namelen).decode("utf-8", "replace")
-            extra = sr.read_exact(extralen)
+    def seekable(self):
+        return True
 
-            is_zip64 = False
-            if csize == 0xFFFFFFFF or usize == 0xFFFFFFFF:
-                pos = 0
-                while pos + 4 <= len(extra):
-                    eid, esz = struct.unpack("<HH", extra[pos:pos + 4])
-                    edata = extra[pos + 4:pos + 4 + esz]
-                    pos += 4 + esz
-                    if eid == 0x0001:
-                        is_zip64 = True
-                        ep = 0
-                        if usize == 0xFFFFFFFF and ep + 8 <= len(edata):
-                            usize = struct.unpack("<Q", edata[ep:ep + 8])[0]
-                            ep += 8
-                        if csize == 0xFFFFFFFF and ep + 8 <= len(edata):
-                            csize = struct.unpack("<Q", edata[ep:ep + 8])[0]
-                            ep += 8
+    def seek(self, offset: int, whence: int = 0) -> int:
+        if whence == 0:
+            self.pos = offset
+        elif whence == 1:
+            self.pos += offset
+        elif whence == 2:
+            self.pos = self.size + offset
+        return self.pos
 
-            base = name.split("/")[-1]
-            want = base in remaining
-            if flag & 0x08:
-                if method == 8:
-                    raw = sr.read_deflate_descriptor(keep=want, is_zip64=is_zip64)
-                elif method == 0 and csize == 0 and usize == 0:
-                    sr.fill_at_least(24)
-                    if bytes(sr.buf[:4]) == b"PK\x07\x08":
-                        del sr.buf[:4]
-                    if bytes(sr.buf[12:14]) == b"PK":
-                        del sr.buf[:12]
-                    elif bytes(sr.buf[20:22]) == b"PK":
-                        del sr.buf[:20]
-                    raw = b""
-                else:
-                    raise RuntimeError(f"Unsupported flag=8 method={method} on {name}")
-            else:
-                if want:
-                    cdata = sr.read_exact(csize)
-                    raw = cdata if method == 0 else zlib.decompress(cdata, -15)
-                else:
-                    sr.skip_exact(csize)
-                    raw = b""
+    def tell(self) -> int:
+        return self.pos
 
-            if want:
-                (cache_img_dir / base).write_bytes(raw)
-                remaining.remove(base)
-                print(f"    -> Đã tải {base} (còn {len(remaining)} ảnh)")
-    finally:
-        if proc is not None:
-            proc.terminate()
-        if resp is not None:
-            resp.close()
-
-
-def collect_ird_dashcam() -> list:
-    cache_dir = EXT_RAW_DIR / "ird_dataset"
-    cache_img_dir = cache_dir / "images"
-    labels_zip_path = cache_dir / "IRD-Dataset_v1.0.0_labels_polygon.zip"
-
-    if not (labels_zip_path.exists() and zipfile.is_zipfile(labels_zip_path)):
-        print(f"[*] Tải nhãn polygon IRD-Dataset: {IRD_LABELS_URL}")
-        _download_file(IRD_LABELS_URL, labels_zip_path)
-
-    needed_imgs = {f"{stem}.jpg" for stem, _ in IRD_DASHCAM_SELECTED}
-    # Nếu người dùng đã có sẵn ảnh RAW trong data/additional_shadow_samples/, copy sang cache để khỏi tải lại
-    for stem, _ in IRD_DASHCAM_SELECTED:
-        sid = f"EXT_IRD_{stem}"
-        existing_raw = OUT_DIR / sid / f"{sid}_RAW.jpg"
-        cached_raw = cache_img_dir / f"{stem}.jpg"
-        if existing_raw.exists() and not cached_raw.exists():
-            cache_img_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(existing_raw, cached_raw)
-
-    _stream_extract_needed_images(IRD_DASHCAM_ZIP_URL, needed_imgs, cache_img_dir)
-
-    rows = []
-    with zipfile.ZipFile(labels_zip_path) as zlbl:
-        lbl_names = set(zlbl.namelist())
-        for stem, note in IRD_DASHCAM_SELECTED:
-            img_path = cache_img_dir / f"{stem}.jpg"
-            lbl_entry = f"labels_polygon/{stem}.txt"
-            if not img_path.exists() or lbl_entry not in lbl_names:
-                print(f"[!] Thiếu dữ liệu cho {stem} — bỏ qua")
-                continue
-            lbl_text = zlbl.read(lbl_entry).decode("utf-8", errors="replace")
-
-            def polys(W, H, lbl_text=lbl_text):
-                out = []
-                for line in lbl_text.splitlines():
-                    parts = line.strip().split()
-                    # Lớp 3 trong IRD-Dataset là D40_Pothole
-                    if len(parts) >= 7 and parts[0] == "3":
-                        coords = np.array([float(x) for x in parts[1:]], dtype=np.float32).reshape(-1, 2)
-                        coords[:, 0] *= W
-                        coords[:, 1] *= H
-                        out.append(coords)
-                return out
-
-            sid = f"EXT_IRD_{stem}"
-            rows.append(
-                write_sample(
-                    sid,
-                    img_path.read_bytes(),
-                    polys,
-                    {
-                        "route": "IRD",
-                        "source": "zenodo_ird_dataset_dashcam_ccby4",
-                        "source_file": f"images/{stem}.jpg",
-                        "notes": note,
-                    },
+    def read(self, n: int = -1) -> bytes:
+        if n == 0 or self.pos >= self.size:
+            return b""
+        end = self.size - 1 if n < 0 else min(self.size - 1, self.pos + n - 1)
+        for _ in range(2):
+            try:
+                self.conn.request(
+                    "GET", self.path,
+                    headers={**UA, "Range": f"bytes={self.pos}-{end}", "Connection": "keep-alive"},
                 )
-            )
+                resp = self.conn.getresponse()
+                data = resp.read()
+                if resp.status in (200, 206):
+                    self.pos += len(data)
+                    return data
+            except Exception:
+                self.conn.close()
+                self.conn = http.client.HTTPSConnection(self.host, timeout=60)
+        raise RuntimeError(f"HTTP Range read failed at {self.pos}-{end}")
+
+    def close(self):
+        self.conn.close()
+
+
+# ---------------------------------------------------------------------------------------------
+# Nguồn: TSUrobotics UAVpotholes (Springer 2023, GitHub Releases v1.0)
+# ---------------------------------------------------------------------------------------------
+TSU_ZIP_URL = "https://github.com/TSUrobotics/UAVpotholes/releases/download/v1.0/UAVpotholes.zip"
+
+
+def collect_tsu_uav():
+    print(f"[*] Mở HTTP Range tới {TSU_ZIP_URL}")
+    rf = HttpRangeFile(TSU_ZIP_URL)
+    rows = []
+    try:
+        with zipfile.ZipFile(rf) as zf:
+            names = set(zf.namelist())
+            for split, stem, note in TSU_SELECTED:
+                img_entry = f"YOLOv8/groundOnly_pothole/images/{split}/{stem}.jpg"
+                lbl_entry = f"YOLOv8/groundOnly_pothole/labels/{split}/{stem}.txt"
+                if img_entry not in names or lbl_entry not in names:
+                    print(f"[!] Không thấy {img_entry} hoặc {lbl_entry} — bỏ qua")
+                    continue
+                lbl_text = zf.read(lbl_entry).decode("utf-8", errors="replace")
+
+                def polys(W, H, lbl_text=lbl_text):
+                    out = []
+                    for line in lbl_text.splitlines():
+                        parts = line.strip().split()
+                        if len(parts) >= 7:
+                            coords = np.array([float(x) for x in parts[1:]], dtype=np.float32).reshape(-1, 2)
+                            coords[:, 0] *= W
+                            coords[:, 1] *= H
+                            out.append(coords)
+                    return out
+
+                sid = f"EXT_TSU_{split}_{stem}"
+                rows.append(write_sample(sid, zf.read(img_entry), polys, {
+                    "route": "TSU", "source": "tsurobotics_uavpotholes_springer2023",
+                    "source_file": f"groundOnly_pothole/{split}/{stem}.jpg", "notes": note}))
+    finally:
+        rf.close()
+    return rows
+
+
+# ---------------------------------------------------------------------------------------------
+# Nguồn: PavementDamagesG-7 (Cali, Colombia; Mendeley Data 10.17632/yb65trwbd8.3)
+# ---------------------------------------------------------------------------------------------
+G7_ZIP_URL = "https://data.mendeley.com/public-files/datasets/yb65trwbd8/files/cebc81ee-8f29-4ab0-95cd-188c35a090a7/file_downloaded"
+G7_POTHOLE_BGR = np.array([209, 125, 42], dtype=np.uint8)  # RGB (42, 125, 209)
+
+
+def collect_pavement_g7():
+    print(f"[*] Mở HTTP Range tới {G7_ZIP_URL}")
+    rf = HttpRangeFile(G7_ZIP_URL)
+    rows = []
+    try:
+        with zipfile.ZipFile(rf) as zf:
+            names = set(zf.namelist())
+            for stem, short_id, note in G7_SELECTED:
+                img_entry = f"IMAGES/{stem}.jpg"
+                msk_entry = f"ANOTATION/{stem}.png"
+                if img_entry not in names or msk_entry not in names:
+                    print(f"[!] Không thấy {img_entry} hoặc {msk_entry} — bỏ qua")
+                    continue
+                msk_bgr = cv2.imdecode(np.frombuffer(zf.read(msk_entry), np.uint8), cv2.IMREAD_COLOR)
+                pothole_bin = (np.all(msk_bgr == G7_POTHOLE_BGR, axis=2).astype(np.uint8)) * 255
+                sid = f"EXT_G7_{short_id}"
+                rows.append(write_sample(
+                    sid, zf.read(img_entry), None,
+                    {
+                        "route": "G7", "source": "mendeley_pavement_damages_g7_2026",
+                        "source_file": f"IMAGES/{stem}.jpg", "notes": note,
+                    },
+                    pothole_mask=pothole_bin,
+                ))
+    finally:
+        rf.close()
     return rows
 
 
 SOURCES = {
-    "ird_dashcam": collect_ird_dashcam,
+    "keremberke": collect_keremberke,
+    "tsu_uav": collect_tsu_uav,
+    "pavement_g7": collect_pavement_g7,
 }
 
 
-def update_metadata(new_rows: list) -> None:
-    if not METADATA_CSV.exists():
-        print(f"[!] Chưa có {METADATA_CSV} — chạy scripts/02_prepare_metadata.py trước.")
-        return
-    df = pd.read_csv(METADATA_CSV)
-    for col, default in [
-        ("shadow_ratio_percent", 0.0),
-        ("shadow_overlaps_pothole", False),
-        ("shadow_tier", ""),
-        ("shadow_rel_path", ""),
-        ("source", "dnit_cracks_potholes_2020"),
-        ("source_file", ""),
-        ("notes", ""),
-    ]:
-        if col not in df.columns:
-            df[col] = default
-
-    new_df = pd.DataFrame(new_rows)
-    # Bảo toàn thông tin tầng bóng đã tính của các mẫu extra cũ (nếu giữ nguyên sample_id),
-    # đồng thời loại bỏ hoàn toàn các dòng extra không còn nằm trong danh sách được chọn.
-    prev_extra = df[df["split"] == SPLIT_NAME].set_index("sample_id")
-    for col in ("shadow_ratio_percent", "shadow_overlaps_pothole", "shadow_tier"):
-        new_df[col] = [
-            prev_extra.at[s, col] if s in prev_extra.index else (0.0 if "ratio" in col else False if "overlap" in col else "")
-            for s in new_df["sample_id"]
-        ]
-
-    base_df = df[df["split"] != SPLIT_NAME]
-    out = pd.concat([base_df, new_df[base_df.columns]], ignore_index=True)
-    out.to_csv(METADATA_CSV, index=False, encoding="utf-8")
-
-
-def main() -> None:
+def main():
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sources", nargs="+", default=list(SOURCES), choices=list(SOURCES))
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # console Windows cp1252
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sources", nargs="+", choices=list(SOURCES), default=list(SOURCES))
     args = ap.parse_args()
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    rows = [r for s in args.sources for r in SOURCES[s]()]
-    update_metadata(rows)
+    rows = []
+    for name in args.sources:
+        rows += SOURCES[name]()
 
-    done = sum(1 for r in rows if r["shadow_rel_path"])
-    print(f"\n[+] {len(rows)} mẫu Dashcam bổ sung ({', '.join(args.sources)}) tại {rel(OUT_DIR)}/ — đã cập nhật {rel(METADATA_CSV)} (split='{SPLIT_NAME}')")
-    print(f"    Đã có SHADOW: {done}/{len(rows)}. Việc tiếp theo:")
-    print("    1) python tools/shadow_annotator/app.py  -> lọc 'Ảnh bổ sung (extra)', kiểm tra LANE nháp + vẽ SHADOW")
+    df = pd.read_csv(METADATA_CSV)
+    for col in ("source", "source_file", "notes"):
+        if col not in df.columns:
+            df[col] = ""
+    df["source"] = df["source"].fillna("").astype(object)
+    df.loc[df["source"] == "", "source"] = "dnit_cracks_potholes_2020"
+
+    new = pd.DataFrame(rows)
+    old = df[df["sample_id"].isin(new["sample_id"])].set_index("sample_id")
+    for col in ("shadow_ratio_percent", "shadow_overlaps_pothole", "shadow_tier"):  # giữ kết quả phân tầng cũ
+        new[col] = new["sample_id"].map(old[col]) if col in old else np.nan
+    df = df[~df["sample_id"].isin(new["sample_id"])]
+    df = pd.concat([df, new[[c for c in df.columns if c in new.columns] +
+                            [c for c in new.columns if c not in df.columns]]], ignore_index=True)
+    df.to_csv(METADATA_CSV, index=False, encoding="utf-8")
+
+    n_shadow = sum(1 for r in rows if r["shadow_rel_path"])
+    print(f"\n[+] {len(rows)} mẫu bổ sung ({', '.join(args.sources)}) tại {rel(OUT_DIR)}/ "
+          f"— đã cập nhật {rel(METADATA_CSV)} (split='{SPLIT_NAME}')")
+    print(f"    Đã có SHADOW: {n_shadow}/{len(rows)}. Việc tiếp theo:")
+    print("    1) python tools/shadow_annotator/app.py  -> lọc 'Ảnh bổ sung', sửa LANE nháp + vẽ SHADOW")
     print("    2) python scripts/03_calculate_tiers_from_masks.py")
 
 
