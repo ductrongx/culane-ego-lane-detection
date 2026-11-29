@@ -1,3 +1,85 @@
+# Ngưỡng thích nghi cục bộ (B2 — `adaptive_local`)
+
+> [!quote] Bản chất
+> So mỗi pixel với **trung bình vùng quanh nó** thay vì một ngưỡng chung cho cả ảnh. Thuộc họ ngưỡng cục bộ kinh điển: Niblack ($t = \mu_W + k\sigma_W$), Sauvola ($t = \mu_W(1 + k(\sigma_W/R - 1))$), Bradley & Roth (trung bình cục bộ qua ảnh tích phân). B2 tương đương `cv2.adaptiveThreshold(..., ADAPTIVE_THRESH_MEAN_C)` nhưng chỉ tính trung bình trên mặt đường.
+
+## Công thức
+
+**(1) Trung bình cục bộ có mặt nạ** (tích chập chuẩn hoá):
+$$
+\mu_W(x) = \frac{\sum_{y \in W(x)} I(y)\,M(y)}{\sum_{y \in W(x)} M(y)} = \frac{\text{box}(I \cdot M)}{\text{box}(M)}
+$$
+
+**(2) Luật quyết định:**
+$$
+\text{ổ gà}(x) \iff I(x) < \mu_W(x) - c
+$$
+
+| Kí hiệu | Ý nghĩa | Giá trị trong code |
+| --- | --- | --- |
+| $W(x)$ | Cửa sổ $b \times b$ quanh pixel $x$ | $b = 75$ |
+| $M$ | Mặt nạ mặt đường (1 = mặt đường) | `lane_mask` |
+| $c$ | Độ lệch tối thiểu (offset, hằng số cộng) | $c = 5$ mức xám |
+
+- **Tốc độ:** $O(1)$ mỗi pixel nhờ box filter, không phụ thuộc $b$.
+- Chia cho $\text{box}(M)$ để pixel ngoài mặt đường (lề, cỏ) không kéo lệch $\mu_W$ ở mép làn.
+
+## Cơ chế theo mô hình $I = R \cdot L$
+
+Giả sử chiếu sáng $L$ gần như hằng số trong $W$, khi đó $\mu_W(I) = L\,\mu_W(R)$ và:
+$$
+I < \mu_W(I) - c \iff R < \mu_W(R) - \frac{c}{L}
+$$
+
+- **Vì sao thắng Otsu:** độ sáng chung $L$ được chuẩn hoá theo từng vùng → chịu được chiếu sáng biến thiên **chậm** (nắng nghiêng, gần sáng xa tối), và không bị ép chia đôi histogram.
+
+## 3 điểm gãy
+
+**Gãy 1 — Bỏ sót ổ gà trong bóng (FN).** Ngưỡng thật trên phản xạ là $c/L$. Trong bóng $L = k L_0$ nên ngưỡng phóng to $1/k$ lần ($k = 0.4$ → ổ gà phải tối hơn **2.5 lần** mới bị bắt). Nguyên nhân: $c$ là hằng số **cộng**, còn bóng tác động theo phép **nhân**.
+
+**Gãy 2 — Dải báo nhầm dọc mép bóng (FP).** Xét mép bóng sắc, phía nắng sáng $I_n$, phía bóng sáng $I_s$. Pixel trong bóng cách mép $d$ có cửa sổ trùm một phần vùng nắng:
+$$
+\mu_W = I_s + (I_n - I_s)\left(\frac12 - \frac{d}{b}\right), \quad 0 \le d < \frac{b}{2}
+$$
+Pixel bị tô khi $\mu_W - I_s > c$:
+$$
+d < b\left(\frac12 - \frac{c}{I_n - I_s}\right) \approx \frac{b}{2} \quad \text{(bóng đậm)}
+$$
+→ một dải FP rộng gần $b/2$ phía trong bóng. Kiểm chứng số ($I_n = 150$, $k = 0.4$, $b = 75$, $c = 5$): công thức cho $d < 33.3$ px, mô phỏng 1 chiều cho dải 200 → 232 (33 px).
+
+**Gãy 3 — Đốm bóng nhỏ hơn cửa sổ (FP).** Bóng lá lốm đốm cỡ ổ gà đúng là "tối hơn xung quanh" → bị tô y như ổ gà. Luật (2) chỉ dùng độ tối, không phân biệt được hai trường hợp.
+
+# Ngưỡng cục bộ trong miền log (B2_log — đề xuất)
+
+> [!quote] Ý tưởng
+> Sửa **Gãy 1** bằng cách so sánh theo **tỉ lệ** thay vì hiệu: lấy $\ln$ trước rồi mới áp luật của B2.
+
+## Công thức
+
+$$
+\text{ổ gà}(x) \iff \ln I(x) - \mu_W(\ln I)(x) < -c'
+$$
+
+tương đương $I(x) / \text{geomean}_W(I) < e^{-c'}$ (so với trung bình nhân cục bộ).
+
+## Vì sao $L$ triệt tiêu
+
+$\ln I = \ln R + \ln L$. Nếu $L$ hằng số trong $W$ thì $\mu_W(\ln L) = \ln L$, do đó:
+$$
+\ln I - \mu_W(\ln I) = \ln R - \mu_W(\ln R)
+$$
+→ luật quyết định **chỉ còn phụ thuộc phản xạ $R$**, không phụ thuộc độ đậm của bóng. Ổ gà trong bóng được xử lý giống ổ gà ngoài nắng (sửa Gãy 1).
+
+## Giới hạn (dự đoán có thể kiểm chứng)
+
+- **Gãy 2 vẫn còn.** Tại mép bóng, $\ln L$ nhảy bậc $-\ln k$; áp lại công thức dải mép với $I_n - I_s$ thay bằng $-\ln k$:
+$$
+d < b\left(\frac12 - \frac{c'}{-\ln k}\right) \approx \frac{b}{2}
+$$
+Mô phỏng ($k = 0.4$, $c' = 0.05$): dải 200 → 232, **y như B2**.
+- **Gãy 3 vẫn còn:** đốm bóng nhỏ vẫn là "tối hơn xung quanh" về tỉ lệ.
+- **Dự đoán thí nghiệm:** trên bóng nhân tạo $k \to 0.4$, recall trong bóng của B2_log cao hơn B2; FP dọc mép bóng gần như không đổi.
+
 # Homophopic Filtering
 
 ## Biến đổi
@@ -71,6 +153,27 @@ $$g = \gamma_H f - (\gamma_H - \gamma_L)\,(G_\sigma * f), \quad f = \ln I, \quad
 | $G_\sigma$ | Nhân Gaussian có tổng bằng 1 (làm mờ)             |
 | $M$        | Kích thước một cạnh ảnh sau khi pad               |
 | px         | Đơn vị pixel                                      |
+
+## Homomorphic là dạng tổng quát của B2_log
+
+Chọn $\gamma_H = 1,\ \gamma_L = 0$ trong dạng không gian:
+$$
+g = \ln I - G_\sigma * \ln I
+$$
+Đây chính là đại lượng $\ln I - \mu_W(\ln I)$ của B2_log, chỉ khác nhân làm mờ (Gauss $G_\sigma$ thay cho box $W$). Vậy:
+
+- **B2_log** = homomorphic ($\gamma_L = 0$) + ngưỡng trên $g$
+- **P** = homomorphic + đo độ nhám $\sigma_W$ trên $g$ + ngưỡng
+
+| Bước | Thêm gì | Sửa gì |
+| --- | --- | --- |
+| B0 Otsu | Ngưỡng toàn cục | (điểm xuất phát) |
+| B2 | Ngưỡng theo trung bình cục bộ | Chiếu sáng không đều |
+| B2_log | $\ln$ trước (≡ homomorphic $\gamma_L = 0$) | Ngưỡng phụ thuộc $L$ → bỏ sót trong bóng |
+| P | Đo $\sigma_W$ thay vì độ lệch so với trung bình | Ổ gà sáng hơn đường, đốm bóng tối đều |
+| P+ | Xử lý mép bóng | Dải FP rộng ≈ $b/2$ (B2, B2_log, P đều mắc) |
+
+$\gamma_L > 0$ giữ lại một phần thành phần chiếu sáng; khi $\gamma_L = 0$, $\gamma_H > 1$ chỉ nhân cả $g$ lên một hằng số nên không đổi kết quả của luật ngưỡng (sau khi chỉnh $c'$ tương ứng), nhưng ảnh hưởng tới $\sigma_W$ ở bước P.
 
 # Đo độ nhám bằng Độ lệch chuẩn cục bộ (Local Standard Deviation - $\sigma_W$)
 
