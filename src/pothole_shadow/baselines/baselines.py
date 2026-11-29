@@ -345,6 +345,93 @@ def relative_median(
 
 
 # ----------------------------------------------------------------------------
+# P_row — Phương pháp đề xuất (độ nhám tương đối theo hàng), để chung bảng tra để so sánh
+# ----------------------------------------------------------------------------
+def p_row(
+    image_rgb: np.ndarray,
+    lane_mask: np.ndarray,
+    median_k: int = 15,
+    win: int = 31,
+    rel_thr: float = 2.0,
+    fixed_thr: float = 0.05,
+    return_steps: bool = False,
+) -> Output:
+    """
+    P_row (KHÔNG dựa vào độ tối — khác giả định của B0–B3), lý thuyết: docs/proposed_method_theory.md.
+        g = ln I − median_k(ln I)                      (khử chiếu sáng giữ viền)
+        σ_W = sqrt(E_W[g²] − E_W[g]²)                  (độ nhám, ô win×win)
+        ổ gà ⇔ σ_W / median_hàng(σ_W) > rel_thr  VÀ  σ_W > fixed_thr
+    Tham số mặc định đã chốt trên DEV (nhánh research/autoresearch); chỉ gọi texture_segment.
+    """
+    from ..proposed.texture_seg import texture_segment  # import trong hàm: texture_seg import ngược baselines → vòng import
+
+    return texture_segment(image_rgb, lane_mask, illum="median", median_k=median_k, win=win,
+                           rel_thr=rel_thr, fixed_thr=fixed_thr, return_steps=return_steps)
+
+
+# ----------------------------------------------------------------------------
+# Biến thể của P_row: đổi vùng lấy trung vị (thí nghiệm P-N, experiments/p_neighborhood)
+# ----------------------------------------------------------------------------
+def p_neighborhood(
+    image_rgb: np.ndarray,
+    lane_mask: np.ndarray,
+    neighborhood: str,
+    median_k: int = 15,
+    win: int = 31,
+    rel_thr: float = 2.0,
+    fixed_thr: float = 0.05,
+    return_steps: bool = False,
+) -> Output:
+    """
+    Giống P_row ở bước ②–③ (g = ln I − median_k(ln I), σ_W ô win×win), khác ở vùng N lấy trung vị:
+        ổ gà ⇔ σ_W / median_N(σ_W) > rel_thr  VÀ  σ_W > fixed_thr
+      neighborhood = "col"   : N = cột qua pixel
+                     "cross" : N = hàng ∪ cột qua pixel
+                     "and"   : (theo hàng > rel_thr) VÀ (theo cột > rel_thr)
+                     "or"    : (theo hàng > rel_thr) HOẶC (theo cột > rel_thr)
+    """
+    from ..proposed.texture_seg import cross_relative, local_std, remove_illumination, row_relative  # tránh vòng import
+
+    gray, blurred, road = preprocess_gray(image_rgb, lane_mask, 3)
+    g = remove_illumination(blurred, "median", median_k=median_k)
+    sw = local_std(g, road, win)
+
+    if neighborhood == "cross":
+        rel = cross_relative(sw, road) > rel_thr
+    elif neighborhood in ("col", "and", "or"):
+        by_col = row_relative(sw.T, road.T).T > rel_thr          # cột = hàng của ảnh chuyển vị
+        by_row = row_relative(sw, road) > rel_thr
+        rel = {"col": by_col, "and": by_row & by_col, "or": by_row | by_col}[neighborhood]
+    else:
+        raise ValueError(f"neighborhood không hợp lệ: {neighborhood}")
+    raw = road & rel & (sw > fixed_thr)
+
+    hi = float(np.percentile(sw[road], 99.5)) if road.any() else 1.0
+    steps = {"gray": gray, "illum_out": g, "sigma_w": np.clip(sw / max(hi, 1e-6) * 255.0, 0, 255).astype(np.uint8)}
+    return _finish(raw, road, _default_post(7, 7, 300), return_steps, steps, {"rel_thr": rel_thr, "fixed_thr": fixed_thr})
+
+
+def p_col(image_rgb: np.ndarray, lane_mask: np.ndarray, **kw) -> Output:
+    """P_col: σ_W / trung vị CỘT > 2 VÀ σ_W > 0.05."""
+    return p_neighborhood(image_rgb, lane_mask, "col", **kw)
+
+
+def p_cross(image_rgb: np.ndarray, lane_mask: np.ndarray, **kw) -> Output:
+    """P_cross: σ_W / trung vị (HÀNG ∪ CỘT) > 2 VÀ σ_W > 0.05."""
+    return p_neighborhood(image_rgb, lane_mask, "cross", **kw)
+
+
+def p_and(image_rgb: np.ndarray, lane_mask: np.ndarray, **kw) -> Output:
+    """P_and: (theo hàng > 2) VÀ (theo cột > 2) VÀ σ_W > 0.05."""
+    return p_neighborhood(image_rgb, lane_mask, "and", **kw)
+
+
+def p_or(image_rgb: np.ndarray, lane_mask: np.ndarray, **kw) -> Output:
+    """P_or: (theo hàng > 2 HOẶC theo cột > 2) VÀ σ_W > 0.05."""
+    return p_neighborhood(image_rgb, lane_mask, "or", **kw)
+
+
+# ----------------------------------------------------------------------------
 # Bảng tra
 # ----------------------------------------------------------------------------
 BASELINES: Dict[str, Callable[..., Output]] = {
@@ -352,5 +439,10 @@ BASELINES: Dict[str, Callable[..., Output]] = {
     "B1_otsu_bimodal": otsu_bimodal,
     "B2_adaptive_local": adaptive_local,
     "B3_relative_median": relative_median,
+    "P_row": p_row,
+    "P_col": p_col,
+    "P_cross": p_cross,
+    "P_and": p_and,
+    "P_or": p_or,
 }
 """Tên → hàm baseline. Dùng trong notebook / script thí nghiệm để lặp qua các biến thể."""
