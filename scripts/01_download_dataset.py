@@ -98,7 +98,10 @@ def verify_dataset(target_dir: Path):
         print(f"[!] Lỗi: Thư mục {target_dir} không tồn tại!")
         return False
         
-    sample_dirs = [d for d in target_dir.iterdir() if d.is_dir()]
+    sample_dirs = [
+        d for d in target_dir.iterdir()
+        if d.is_dir() and not d.name.startswith(("EXT_IRD_", "HRP"))
+    ]
     print(f"    Tổng số thư mục mẫu tìm thấy: {len(sample_dirs)} (Yêu cầu: {EXPECTED_SAMPLE_COUNT})")
     
     missing_samples = []

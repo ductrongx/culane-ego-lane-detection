@@ -32,7 +32,7 @@
 
 | | Mô tả |
 |---|---|
-| **Đầu vào** | 1 ảnh RGB từ camera gắn trên xe + mặt nạ vùng mặt đường (LANE, có sẵn trong dataset) |
+| **Đầu vào** | 1 ảnh RGB từ camera gắn trên xe + mặt nạ vùng mặt đường (LANE do bộ dữ liệu cung cấp hoặc nhóm gán nhãn theo cùng quy ước) |
 | **Đầu ra** | 1 mặt nạ đen trắng cùng kích thước ảnh: pixel **trắng = ổ gà**, **đen = không phải ổ gà** |
 
 ### 2.2. Vì sao phải "tô pixel" mà không chỉ vẽ khung chữ nhật?
@@ -131,7 +131,7 @@ Mục đích: **cố định các chiều khó khác**, để khi kết quả th
 
 | Giả định | Chiều khó bị loại bỏ | Vì sao chấp nhận được |
 |---|---|---|
-| Chỉ xét vùng mặt đường (mặt nạ LANE có sẵn) | Nền lộn xộn (cỏ, lề, xe, trời) | Hệ thống thực tế chỉ quan tâm mặt đường |
+| Chỉ xét vùng mặt đường (mặt nạ LANE do bộ dữ liệu cung cấp hoặc nhóm gán nhãn) | Nền lộn xộn (cỏ, lề, xe, trời) | Hệ thống thực tế chỉ quan tâm mặt đường |
 | Chỉ xét vùng gần xe (cắt ROI cố định) | Góc nhìn & tỷ lệ (ổ gà ở xa rất nhỏ) | Xe chạy liên tục, vùng xa sẽ thành vùng gần ở khung hình sau |
 | Chỉ ảnh ban ngày, mặt đường khô | Ánh sáng ban đêm, vũng nước | Xe khảo sát thường chạy ban ngày, trời khô |
 | Chỉ mặt đường nhựa (asphalt) | Biến thiên vật liệu | Toàn bộ dataset là đường nhựa |
@@ -186,7 +186,7 @@ Tất cả metric tính **trong vùng mặt đường** và **báo cáo theo t�
 | **Quy mô** | 2235 ảnh (1024×640); **564 ảnh có ổ gà** |
 | **Nhãn có sẵn** | Mỗi ảnh có 3 mặt nạ: LANE (mặt đường), CRACK (vết nứt), POTHOLE (ổ gà) |
 | **Nhãn nhóm tự gán thêm** | Vùng bóng đổ (polygon) để đo cường độ C và phân tầng |
-| **Bộ bổ sung** (nếu thiếu ảnh có bóng) | *Pothole Mix* (SHREC2022), DOI: 10.17632/kfth5g2xk3.2 |
+| **Bộ bổ sung** (nếu thiếu ảnh có bóng) | IRD Dashcam và ảnh ứng viên HRP4K. [Script thu thập](../scripts/02_collect_additional_shadow_samples.py) lưu ảnh và mask LANE/POTHOLE tại `data/additional_shadow_samples/`. Gán đủ mask LANE, POTHOLE và SHADOW cho ảnh HRP4K trước khi nhập vào eval và phân tầng. |
 | **Tách tập** | Dev (chọn tham số) / Eval (đánh giá) **tách theo tuyến đường hoặc theo bang**, không chia ngẫu nhiên từng ảnh (tránh 2 khung hình gần giống nhau rơi vào cả 2 tập) |
 | **Cần kiểm tra** | Giấy phép sử dụng của dataset |
 
