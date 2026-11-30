@@ -29,7 +29,6 @@ if str(ROOT / "src") not in sys.path:
 
 from pothole_shadow import RoadDataset
 from pothole_shadow.baselines import BASELINES, adaptive_local, otsu_global
-from pothole_shadow.proposed import PROPOSED
 from pothole_shadow.core import apply_shadow, synthetic_shadow
 from pothole_shadow.evaluation import (
     aggregate,
@@ -463,9 +462,9 @@ def main() -> None:
 
     ds = RoadDataset(split="eval", only_potholes=True, root_dir=ROOT)
     assert set(ds.df["split"]) == {"eval"}, "E1 chỉ được phép chạy trên tập EVAL!"
-    print(f"[E1] Bắt đầu đánh giá {len(BASELINES) + len(PROPOSED)} phương pháp trên {len(ds)} ảnh EVAL...")
+    print(f"[E1] Bắt đầu đánh giá {len(BASELINES)} baseline trên {len(ds)} ảnh EVAL...")
 
-    per_image = evaluate_methods(ds, {**BASELINES, **PROPOSED}, dark_thr=args.dark_thr)  # giữ như trước: B0–B3 + các biến thể P
+    per_image = evaluate_methods(ds, BASELINES, dark_thr=args.dark_thr)
     per_image.to_csv(out_dir / "e1_per_image.csv", index=False)
 
     summary_all = _order_tiers(summarize_by_group(per_image, ("method", "tier")))
