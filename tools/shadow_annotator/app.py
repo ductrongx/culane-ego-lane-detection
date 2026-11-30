@@ -86,7 +86,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <select id="filter-source" aria-label="Tập ảnh" onchange="changeSource()">
                     <option value="all">Mọi nguồn</option>
                     <option value="dnit">DNIT (raw)</option>
-                    <option value="extra">Ảnh bổ sung (IRD và HRP4K)</option>
+                    <option value="extra" selected>Ảnh bổ sung (IRD và HRP4K)</option>
                 </select>
             </div>
             <input type="text" id="search-box" aria-label="Tìm mã mẫu" placeholder="Tìm kiếm sample ID..." oninput="renderSampleList()">
