@@ -228,6 +228,49 @@ $$
 
 $\gamma_L > 0$ giữ lại một phần thành phần chiếu sáng; khi $\gamma_L = 0$, $\gamma_H > 1$ chỉ nhân cả $g$ lên một hằng số nên không đổi kết quả của luật ngưỡng (sau khi chỉnh $c'$ tương ứng), nhưng ảnh hưởng tới $\sigma_W$ ở bước P.
 
+# P_row — toàn bộ pipeline (phương pháp đề xuất)
+
+Code: `src/pothole_shadow/proposed/baseline.py` (`p_row`; bảng tra `PROPOSED`). Giao diện giống mọi baseline:
+`p_row(image_rgb, lane_mask, return_steps=False)` → mặt nạ bool hoặc `SegResult`.
+
+**Ý chính:** đổi câu hỏi từ "chỗ nào **tối**?" (B0–B3) sang "chỗ nào **nhám**?". Bóng làm tối nhưng không làm nhám thêm — nếu khử được chiếu sáng trước thì bóng "vô hình".
+
+| Bước | Công thức | Tham số (đã chốt trên DEV) | Vì sao |
+| --- | --- | --- | --- |
+| ① Tiền xử lý | RGB → xám, Gauss $3 \times 3$ | `blur_ksize = 3` | bớt nhiễu cảm biến; mạnh hơn sẽ xoá kết cấu đá dăm |
+| ② Khử chiếu sáng | $x = \ln(I+1) - \ln\big(\text{median}_k(I)+1\big)$ | $k = 15$ | $I = R \cdot L$ → $\ln$ đổi nhân thành cộng → trừ nền giữ viền xoá $\ln L$ |
+| ③ Độ nhám | $\sigma_W = \sqrt{E_W[x^2] - E_W[x]^2}$, $E_W$ chỉ trên pixel mặt đường | $w = 31$ | phẳng → $\sigma_W$ nhỏ, lởm chởm → lớn |
+| ④ Ngưỡng | $\sigma_W / \tilde m(y) > 2$ **VÀ** $\sigma_W > 0.05$ | `rel_thr = 2`, `fixed_thr = 0.05` | tương đối: chống phối cảnh; tuyệt đối: ảnh không ổ gà |
+| ⑤ Hậu xử lý | mở $7$, đóng $7$ (elip), cắt theo làn, bỏ vùng $< 300$ px | dùng chung với B0–B3 | xoá đốm lẻ, lấp lỗ |
+
+$\tilde m(y)$ ở bước ④: xem "Ước lượng $m(y)$ trong cài đặt" ở mục chuẩn hoá theo hàng.
+
+## Vì sao bước ② dùng median mà không dùng Gauss / đồng hình
+Single-Scale Retinex (Jobson và cs. 1997; phân tích lại: Petro, Sbert, Morel, *Multiscale Retinex*, IPOL 2014, https://doi.org/10.5201/ipol.2014.107) dùng nền Gauss: $R = \log I - \log(I * G_\sigma)$. Bước ② là SSR với nền **median**. Hai khác biệt:
+- **Mép bóng sắc:** Gauss làm bậc thang chiếu sáng thành dốc → phần dư có gờ (halo) → $\sigma_W$ vọt dọc mép bóng (FP). Median giữ nguyên bậc thang lớn hơn $k/2$ → phần dư $\approx 0$ ở mép.
+- **Vị trí log:** với Gauss, $\log(I * G) \ne (\log I) * G$ (trung bình cộng vs trung bình nhân). Với median hai cách **trùng nhau** vì median giao hoán với hàm đơn điệu: $\text{median}(\ln I) = \ln \text{median}(I)$.
+
+Kiểm chứng (`experiments/p_row_ablation`, A-2, A-3; DEV + bóng nhân tạo $k = 0.4$):
+
+| Bước ② | Độ giữ F1 soft / sharp | % đường trong bóng tô nhầm soft / sharp |
+| --- | --- | --- |
+| Đồng hình ($\gamma_L$ 0.5, $\gamma_H$ 1.5, $\sigma$ 30) | .18 / .16 | 12.9 / 12.7 |
+| SSR Gauss thuần ($\gamma$ 0 / 1, $\sigma$ 30) | .16 / .13 | 11.7 / 12.0 |
+| SSR Gauss thuần ($\sigma$ 4.3 = 15/$\sqrt{12}$, cùng thang median 15) | .56 / .15 | 2.6 / 11.1 |
+| **Median 15 (P_row)** | **.92 / .53** | **1.2 / 3.0** |
+
+→ $\gamma$ gần như không đóng góp; thang $\sigma$ nhỏ giúp với bóng mềm; **chính median** tạo khác biệt ở mép bóng sắc.
+
+## Bước nào "chịu lực" (ablation A-1, DEV)
+| Bỏ bước | F1 không bóng | Độ giữ F1 bóng sharp |
+| --- | --- | --- |
+| (đầy đủ) | **.363** | **.53** |
+| ② $\ln$ + median | .309 | .03 |
+| ④ vế theo hàng | .228 | .71 (nhưng tô nhầm trong bóng 9.9%) |
+| ④ vế $\sigma_W > 0.05$ | .344 | .53 (ảnh không ổ gà để trống: 5.5% → 0%) |
+| ⑤ hậu xử lý | .359 | .53 |
+| B2 (baseline chính) | .181 | .38 |
+
 # Đo độ nhám bằng Độ lệch chuẩn cục bộ (Local Standard Deviation - $\sigma_W$)
 
 
@@ -246,6 +289,7 @@ $\gamma_L > 0$ giữ lại một phần thành phần chiếu sáng; khi $\gamma
     
 - **Khắc phục bằng miền Log & Hệ số biến thiên (CV):**
     - Trong miền log ($\ln I = \ln R + \ln L$), nếu ánh sáng $L$ biến thiên chậm thì $\sigma_W(\ln I) \approx \sigma_W(\ln R)$ (bất biến với độ sáng). Bộ lọc thông cao **Homomorphic** giúp triệt tiêu thành phần $\ln L$ biến thiên chậm này trước khi tính $\sigma_W$.
+    - P_row thay Homomorphic bằng **trừ nền median** ($x = \ln I - \text{median}_{15}(\ln I)$) để xử lý điểm gãy 1 bên dưới — xem "Vì sao bước ② dùng median" (A-3).
 - **2 điểm gãy (Break points) cần lưu ý:**
     1. _Biên bóng đổ sắc nét:_ Lọc Homomorphic chỉ khử được ánh sáng biến thiên mượt, còn rìa bóng đổ gắt tạo ra bước nhảy bậc thang làm $\sigma_W$ tăng vọt thành một dải nhiễu dọc theo viền bóng (FP).
     2. _Nhiễu cảm biến trong bóng quá tối:_ Khi cường độ sáng $I$ tụt xuống dưới ngưỡng sàn nhiễu $I^*$, nhiễu đọc/lượng tử hóa bị khuếch đại trong miền log, khiến nền đường tối trông như bị nhám (FP).
@@ -257,6 +301,19 @@ $\gamma_L > 0$ giữ lại một phần thành phần chiếu sáng; khi $\gamma
 > \qquad m(y) = \text{median}\{\sigma_W(x', y) : (x', y) \in \text{mặt đường}\}
 > $$
 > Vế trái (tương đối) trả lời "**ở đâu** nhám bất thường"; vế phải (tuyệt đối) trả lời "**có** gì bất thường không" — mọi ngưỡng tương đối đều luôn tìm thấy gì đó trên đường lành.
+
+## Ước lượng $m(y)$ trong cài đặt
+Công thức trên là dạng lý tưởng. Code (`row_relative`) tính $\tilde m(y)$ qua 4 bước:
+1. **Trung vị hàng:** $m(y) = \text{median}\{\sigma_W(x', y) : (x', y) \in \text{mặt đường}\}$; hàng có $< 20$ pixel đường (`min_px`) → NaN (quá ít để tin).
+2. **Nội suy hàng thiếu:** NaN được lấp bằng nội suy tuyến tính từ hai hàng tốt gần nhất,
+   $m(y) = m(y_1) + \big(m(y_2) - m(y_1)\big)\dfrac{y - y_1}{y_2 - y_1}$; ở hai đầu ảnh (không có hàng tốt phía ngoài) chép giá trị hàng tốt gần nhất.
+   Hợp lý vì theo Bổ đề 2, $b(y)$ đổi **từ từ** theo khoảng cách. Không ảnh nào có hàng tốt → trả 0 (không tô gì).
+3. **Làm trơn:** $\tilde m = G_{10} * m$ dọc theo $y$ (Gauss $\sigma = 10$ hàng): bớt nhiễu giữa các hàng sát nhau và giảm việc ổ gà lớn kéo trung vị của chính hàng nó lên (hàng đó "mượn" các hàng lành lân cận).
+4. **Chia:** $r(x, y) = \sigma_W(x, y) / \max(\tilde m(y), 10^{-6})$.
+
+Bước 2–3 có mặt trong mọi thí nghiệm P_row. Đo riêng (A-4, `experiments/p_row_ablation/analysis.md`): **không bước nào chịu lực** —
+bỏ nội suy (điền trung vị toàn ảnh) đổi F1 ≤ 0.0001 (không ảnh DEV nào có hàng 1–19 pixel đường; NaN chỉ là các hàng ngoài làn);
+bỏ làm trơn giảm F1 .3627 → .3614. Vậy công thức lý tưởng $m(y)$ ở trên mô tả trung thực P_row.
 
 ## Đặt bài toán
 Gọi $b(x,y)$ là độ nhám của **đường lành** tại vị trí đó. Bộ chuẩn hoá lý tưởng là $m = b(x,y)$: đường lành cho tỉ số $\approx 1$, ổ gà cho tỉ số $\gg 1$.
@@ -369,6 +426,9 @@ Mọi trung vị chỉ lấy trên pixel mặt đường. $m_{\text{hàng}}$, $m
   - *Mức độ trong dữ liệu thật*: hiếm — 4/22 ảnh có bóng (EVAL tier 2–3 + extra) có độ vụn gần dapple (`experiments/shadow_edge_profile`).
 
 # Hậu xử lý (Otsu $\rightarrow$ Hình thái học $\rightarrow$ Lọc hình dạng)
+
+> [!NOTE] P_row dùng phần nào
+> P_row **không** dùng Otsu (thay bằng ngưỡng tương đối + tuyệt đối ở bước ④) và **không** lọc hình dạng (solidity, elongation). Hậu xử lý thực tế, dùng chung với B0–B3 (`core/postprocess.py`): mở elip $7 \times 7$ → đóng elip $7 \times 7$ → cắt theo mặt đường → bỏ thành phần liên thông $< 300$ px. Phần Otsu và lọc hình dạng dưới đây là lý thuyết cho các biến thể khác (`texture_segment` khi không đặt ngưỡng, `region_filter.py`).
 
 > [!quote] Otsu 
 > Tự động tìm ngưỡng tách nền mịn và vùng nhám (cần thêm điều kiện kiểm tra độ tách biệt giữa hai lớp để tránh sinh lỗi giả trên ảnh không có ổ gà). 
