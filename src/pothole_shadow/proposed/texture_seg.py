@@ -10,6 +10,7 @@ Tham số `illum` chọn biến thể cho ablation (E3):
     "log"         : σ_W tính trên ln I               (chỉ đổi phép nhân → cộng)
     "homomorphic" : σ_W tính trên ảnh lọc đồng hình  (P đầy đủ)
     "median"      : σ_W tính trên ln I − median_k(ln I)  (khử chiếu sáng giữ viền)
+    "homomorphic_freq" : lọc đồng hình miền tần số (FFT + H(u,v)), cùng σ, γ_L, γ_H
 """
 from typing import Optional
 
@@ -46,6 +47,23 @@ def median_retinex(gray_u8: np.ndarray, k: int) -> np.ndarray:
     return log_intensity(gray_u8) - log_intensity(med)
 
 
+def homomorphic_frequency(f: np.ndarray, sigma: float, gamma_l: float, gamma_h: float) -> np.ndarray:
+    """
+    Lọc đồng hình MIỀN TẦN SỐ (Gonzalez & Woods):
+        g = F⁻¹{ H(u,v) · F{f} },   H(u,v) = γ_L + (γ_H − γ_L) · [1 − exp(−D²(u,v) / (2·D0²))]
+    D tính theo chu kỳ/pixel, D0 = 1 / (2πσ) ⇒ cùng tần số cắt với homomorphic_spatial(σ).
+    Ảnh được đệm phản chiếu trước FFT để mép ảnh không gây vòng (wrap-around).
+    """
+    pad = int(3 * sigma)
+    fp = cv2.copyMakeBorder(f.astype(np.float32), pad, pad, pad, pad, cv2.BORDER_REFLECT)
+    u = np.fft.fftfreq(fp.shape[0])[:, None]
+    v = np.fft.fftfreq(fp.shape[1])[None, :]
+    d0 = 1.0 / (2 * np.pi * sigma)
+    H = gamma_l + (gamma_h - gamma_l) * (1 - np.exp(-(u ** 2 + v ** 2) / (2 * d0 ** 2)))
+    g = np.real(np.fft.ifft2(H * np.fft.fft2(fp)))
+    return g[pad:pad + f.shape[0], pad:pad + f.shape[1]].astype(np.float32)
+
+
 def local_std(x: np.ndarray, valid: np.ndarray, win: int) -> np.ndarray:
     """
     Độ lệch chuẩn cục bộ chỉ trên pixel mặt đường, cửa sổ win×win (box filter, O(1)/pixel):
@@ -76,13 +94,38 @@ def row_relative(sw: np.ndarray, valid: np.ndarray, smooth: float = 10.0, min_px
     if not ok.any():
         return np.zeros_like(sw)
     med = np.interp(np.arange(H), np.flatnonzero(ok), med[ok]).astype(np.float32)
-    med = cv2.GaussianBlur(med.reshape(-1, 1), (1, 0), sigmaX=0.1, sigmaY=smooth).ravel()
+    med = cv2.GaussianBlur(
+        med.reshape(-1, 1), 
+        (1, 0), sigmaX=0.1, 
+        sigmaY=smooth
+    ).ravel()
     return sw / np.maximum(med, 1e-6)[:, None]
+
+
+def cross_relative(sw: np.ndarray, valid: np.ndarray, sw_max: float = 0.25, chunk: int = 50_000) -> np.ndarray:
+    """
+    Độ nhám tương đối theo chữ thập (hàng ∪ cột qua pixel):
+        r(x, y) = σ_W(x, y) / median{ σ_W trên mặt đường của hàng y ∪ cột x }
+    σ_W lượng tử về 256 mức trên [0, sw_max]; trung vị của hợp = bin đầu tiên có
+        C_hàng[y, bin] + C_cột[x, bin] ≥ (n_hàng + n_cột) / 2     (C = histogram tích luỹ).
+    Chép từ experiments/p_neighborhood (P-N).
+    """
+    scale = 255.0 / sw_max
+    q = np.clip(sw * scale, 0, 255).astype(np.uint8)
+    rows = np.stack([np.bincount(q[y][valid[y]], minlength=256) for y in range(q.shape[0])]).cumsum(1).astype(np.int32)
+    cols = np.stack([np.bincount(q[:, x][valid[:, x]], minlength=256) for x in range(q.shape[1])]).cumsum(1).astype(np.int32)
+    med = np.full(sw.shape, np.inf, np.float32)
+    ys, xs = np.nonzero(valid)
+    for i in range(0, len(ys), chunk):                      # theo khối để giữ bộ nhớ nhỏ
+        y, x = ys[i:i + chunk], xs[i:i + chunk]
+        cum = rows[y] + cols[x]
+        med[y, x] = np.argmax(cum >= cum[:, -1:] / 2.0, axis=1) / scale
+    return sw / np.maximum(med, 1e-3)
 
 
 def remove_illumination(blurred: np.ndarray, illum: str, sigma: float = 30.0, gamma_l: float = 0.5,
                         gamma_h: float = 1.5, median_k: int = 31) -> np.ndarray:
-    """Bước ② của P: trả ảnh đã khử chiếu sáng theo `illum` (none / log / homomorphic / median)."""
+    """Bước ② của P: trả ảnh đã khử chiếu sáng theo `illum` (none / log / homomorphic / median / homomorphic_freq)."""
     if illum == "none":
         return blurred.astype(np.float32)
     if illum == "log":
@@ -91,6 +134,8 @@ def remove_illumination(blurred: np.ndarray, illum: str, sigma: float = 30.0, ga
         return homomorphic_spatial(log_intensity(blurred), sigma, gamma_l, gamma_h)
     if illum == "median":
         return median_retinex(blurred, median_k)
+    if illum == "homomorphic_freq":
+        return homomorphic_frequency(log_intensity(blurred), sigma, gamma_l, gamma_h)
     raise ValueError(f"illum không hợp lệ: {illum}")
 
 
