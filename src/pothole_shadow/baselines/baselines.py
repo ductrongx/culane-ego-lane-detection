@@ -353,4 +353,4 @@ BASELINES: Dict[str, Callable[..., Output]] = {
     "B2_adaptive_local": adaptive_local,
     "B3_relative_median": relative_median,
 }
-"""Tên → hàm baseline. Dùng trong notebook / script thí nghiệm để lặp qua các biến thể."""
+"""Tên → hàm baseline (B0–B3). Phương pháp đề xuất ở pothole_shadow.proposed.PROPOSED."""
