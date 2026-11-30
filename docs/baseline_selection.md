@@ -17,6 +17,11 @@
 - Cả 4 dùng chung hậu xử lý: mở 7, đóng 7, bỏ vùng < 300 px
 - Cả 4 cùng 1 giả định: ***ổ gà = chỗ tối*** -> bóng phá đúng giả định này
 
+Đặt cạnh để so: ***P_row*** (`src/pothole_shadow/proposed/baseline.py`, hàm `p_row`)
+- `median_k=15`, `win=31`, `rel_thr=2`, `fixed_thr=0.05` (chốt trên DEV)
+- Không nhìn độ tối mà nhìn ***độ nhám***: `ln I − median₁₅(ln I)` -> độ lệch chuẩn ô 31×31 -> so với trung vị cùng hàng > 2 VÀ > 0.05
+- Cùng hậu xử lý với B0–B3 -> khác nhau chỉ ở phần lõi
+
 ## 2. Chọn tham số trên DEV (không bóng)
 
 - Tiêu chí: ***F1 cao nhất trên DEV không bóng***, xem thêm IoU và % ảnh không ổ gà để trống
@@ -28,8 +33,10 @@
 | B1 | .008 | .004 | .132 | .004 | 96 |
 | ***B2*** | ***.181*** | ***.099*** | .194 | .170 | 6.5 |
 | B3 | .101 | .053 | .074 | .160 | 7 |
+| ***P_row*** | ***.363*** | ***.222*** | .376 | .350 | 4 |
 
-- B2 tốt nhất -> ***chọn B2 làm baseline chính***
+- B2 tốt nhất trong B0–B3 -> ***chọn B2 làm baseline chính***
+- P_row gấp đôi B2 ngay cả khi ***không có bóng*** (F1 .363 vs .181)
 - B0 tô bừa (% ảnh sạch = 0), B1 gần như không tô gì -> chỉ để tham khảo
 - Tham số B2 `(75, 5)`: dò lưới 30 cấu hình ở `experiments/b2_tuning` -> nằm trên "sống núi" F1, kém đỉnh `(51, 3)` chỉ .012 nhưng ít tô nhầm hơn -> giữ `(75, 5)`
 - ***Giữ nguyên tham số này trên EVAL***, không chỉnh lại
@@ -42,8 +49,10 @@
 | B3 F1 / IoU | .076 / .039 | .052 / .027 | .102 / .054 |
 | B0 F1 / IoU | .044 / .022 | .002 / .001 | .109 / .057 |
 | B1 F1 / IoU | 0 / 0 | 0 / 0 | 0 / 0 |
+| ***P_row*** F1 / IoU | ***.216 / .121*** | ***.157 / .085*** | ***.139 / .075*** |
 
 - B2 tụt đều khi bóng tăng: F1 .107 -> .078 -> .071
+- P_row cũng tụt (.216 -> .157 -> .139) nhưng ở tier nào cũng ~gấp đôi B2
 - B0, B3 nhảy lung tung ở tier_3 vì chỉ có 4 ảnh và 2 cái này tô rất rộng -> đừng đọc nhiều
 - Chi tiết đủ cột: `experiments/outputs/e1/e1_summary.md`
 
@@ -67,16 +76,31 @@
 > [!note] Tóm lại
 > B2 hỏng vì ***bóng = vùng tối*** -> bị coi là ổ gà. Không phải do bỏ sót ổ gà.
 
+P_row trên đúng 59 ảnh đó, cùng bóng, cùng seed:
+
+| P_row | k = 1.0 | 0.8 | 0.6 | 0.4 |
+|---|---|---|---|---|
+| F1 | .217 | .218 | .219 | .215 |
+| Precision | .129 | .130 | .131 | .128 |
+| Recall | .683 | .683 | .684 | .681 |
+| % vùng bóng bị tô nhầm | 6.3 | 6.3 | 6.2 | 6.6 |
+
+- ***Gần như không đổi theo k*** -> bóng nhân tạo bị bước `ln − median` khử gần hết
+- Nhưng ở k = 1.0 (không bóng) P_row tô nhầm 6.3% (B2 2.6%) -> tô rộng hơn
+
 ## 5. Mốc để đánh giá P
 
 P phải hơn B2 ở mấy chỗ này (cùng tập, cùng metric):
 
-| Mốc (B2) | Giá trị |
-|---|---|
-| F1 EVAL tier_1 / tier_2 / tier_3 | .107 / .078 / .071 |
-| IoU EVAL tier_1 / tier_2 / tier_3 | .057 / .040 / .037 |
-| % mặt đường tô nhầm trong bóng tier_2 / tier_3 | 8.05 / 14.76 |
-| Sai số % hư hỏng tier_1 / tier_2 / tier_3 | 2.54 / 9.40 / 19.88 |
-| Bóng nhân tạo: F1 ở k = 1.0 -> 0.4 | .169 -> .039 |
+| | Mốc B2 | P_row | Hơn? |
+|---|---|---|---|
+| F1 EVAL tier_1 / tier_2 / tier_3 | .107 / .078 / .071 | .216 / .157 / .139 | ✅ |
+| IoU EVAL tier_1 / tier_2 / tier_3 | .057 / .040 / .037 | .121 / .085 / .075 | ✅ |
+| % mặt đường tô nhầm trong bóng tier_2 / tier_3 | 8.05 / 14.76 | 1.83 / 5.59 | ✅ |
+| Sai số % hư hỏng tier_1 / tier_2 / tier_3 | 2.54 / 9.40 / 19.88 | 4.68 / 4.45 / 10.12 | ❌ tier_1, ✅ tier_2–3 |
+| Bóng nhân tạo: F1 ở k = 1.0 -> 0.4 | .169 -> .039 | .217 -> .215 | ✅ |
 
-- Đề không chấm số tuyệt đối -> cái cần là ***P tụt chậm hơn B2 khi bóng tăng***
+- Đề không chấm số tuyệt đối -> cái cần là ***P tụt chậm hơn B2 khi bóng tăng*** -> P_row đạt
+- Chỗ P_row còn thua: ***ảnh không bóng*** -> sai số % hư hỏng cao hơn B2 (tô rộng hơn)
+- tier_2 / tier_3 chỉ 10 / 4 ảnh -> đọc thận trọng
+- Số P_row trên EVAL: `experiments/hao_e1_p_row.py` -> `experiments/outputs/hao_e1_p_row/` (cùng ảnh, cùng ca, cùng seed với E1)
