@@ -2,8 +2,8 @@
 
 #baseline #E1
 
-- Code chạy: `experiments/e1_diagnostic.py` -> kết quả ở `experiments/outputs/e1/`
-- Chạy lại: `python experiments/e1_diagnostic.py` (cỡ vài phút)
+- Code chạy: `experiments/e1_diagnostic.py` -> kết quả ở `experiments/outputs/hao_e1/`
+- Chạy lại: `python experiments/e1_diagnostic.py --output-dir experiments/outputs/hao_e1` (cỡ vài phút)
 
 ## 1. Thử những baseline nào
 
@@ -54,7 +54,7 @@
 - B2 tụt đều khi bóng tăng: F1 .107 -> .078 -> .071
 - P_row cũng tụt (.216 -> .157 -> .139) nhưng ở tier nào cũng ~gấp đôi B2
 - B0, B3 nhảy lung tung ở tier_3 vì chỉ có 4 ảnh và 2 cái này tô rất rộng -> đừng đọc nhiều
-- Chi tiết đủ cột: `experiments/outputs/e1/e1_summary.md`
+- Chi tiết đủ cột: `experiments/outputs/hao_e1/e1_summary.md`
 
 ## 4. Cùng 1 ảnh, trước và sau khi phủ bóng -> hỏng ở đâu
 
