@@ -1,8 +1,7 @@
 """
 Thí nghiệm E1 — Chứng cứ thách thức (Challenge Evidence) trên tập EVAL.
 
-Chạy các baseline đã chốt tham số trên tập DEV (`B0_otsu_global`, `B1_otsu_bimodal`,
-`B2_adaptive_local`, `B3_relative_median`, `B4_wang`, `B5_jakstys`) trên toàn bộ 171 ảnh EVAL có ổ gà đã được
+Chạy các baseline trong BASELINES (B0–B6) trên toàn bộ 171 ảnh EVAL có ổ gà đã được
 phân tầng bóng bằng tay (tier_1 / tier_2 / tier_3), xuất ra đầy đủ bảng số liệu,
 biểu đồ xu hướng, >= 3 ảnh thất bại tiêu biểu và phép thử đối chứng bóng có kiểm soát
 phục vụ trực tiếp cho Mục 4 Báo cáo ("Phân tích thách thức").
@@ -47,13 +46,17 @@ TIER_LABELS = {
     "tier_2": "Tier 2\n(Bóng vừa 5–30%)",
     "tier_3": "Tier 3\n(Bóng nặng / đè ổ gà)",
 }
-PLOT_METHODS = ["B2_adaptive_local", "B3_relative_median", "B0_otsu_global", "B4_wang", "B5_jakstys"]
+PLOT_METHODS = [
+    "B2_adaptive_local", "B3_relative_median", "B0_otsu_global",
+    "B4_wang", "B5_jakstys", "B6_adaptive_threshold_v2",
+]
 METHOD_STYLES = {
     "B2_adaptive_local": {"label": "B2: Adaptive Local (Baseline chính)", "color": "#1f77b4", "marker": "o", "lw": 2.4},
     "B3_relative_median": {"label": "B3: Relative Median", "color": "#ff7f0e", "marker": "s", "lw": 1.8},
     "B0_otsu_global": {"label": "B0: Otsu Global (TOPIC §8)", "color": "#d62728", "marker": "^", "lw": 1.8},
     "B4_wang": {"label": "B4: Wang", "color": "#2ca02c", "marker": "D", "lw": 1.8},
     "B5_jakstys": {"label": "B5: Jakštys", "color": "#9467bd", "marker": "P", "lw": 1.8},
+    "B6_adaptive_threshold_v2": {"label": "B6: Adaptive Threshold v2", "color": "#8c564b", "marker": "X", "lw": 1.8},
 }
 
 REPORT_COLS = [
@@ -150,7 +153,7 @@ def plot_tier_trends(summary_all: pd.DataFrame, summary_dark: pd.DataFrame, out_
         ax.grid(True, linestyle=":", alpha=0.5)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=True, fontsize=9, bbox_to_anchor=(0.5, 0.99))
+    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=True, fontsize=9, bbox_to_anchor=(0.5, 0.99))
     fig.suptitle("Thí nghiệm E1: Suy giảm hiệu năng của các Baseline theo cường độ bóng (Tập EVAL)", fontsize=13, fontweight="bold", y=1.03)
     plt.tight_layout(rect=[0, 0, 1, 0.93])
     fig.savefig(out_path, dpi=180, bbox_inches="tight")

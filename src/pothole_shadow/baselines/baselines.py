@@ -20,6 +20,7 @@ xem notebooks/02_baselines_dev.ipynb §2. B0 giữ nguyên tham số của TOPIC
 
 B0–B3 dựa vào giả định ổ gà tối hơn mặt đường xung quanh. B4 dùng năng lượng
 wavelet và MRF của Wang. B5 tìm đường bao theo tia và đồ thị của Jakštys.
+B6 dùng ngưỡng thích nghi và lọc hình dạng ở chiều rộng cố định.
 """
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from ..core.postprocess import postprocess
+from ..core.postprocess import as_bool, postprocess
 from ..core.preprocessing import RegionMode, preprocess_gray, processing_crops, processing_regions
 
 
@@ -425,6 +426,82 @@ def jakstys_baseline(
     return _finish(raw, valid, _default_post(open_ksize, close_ksize, min_area), return_steps, steps, info)
 
 
+def adaptive_threshold_v2(
+    image_rgb: np.ndarray,
+    lane_mask: np.ndarray,
+    blur_ksize: int = 5,
+    block_size: int = 75,
+    offset: float = 5.0,
+    open_ksize: int = 7,
+    close_ksize: int = 7,
+    min_area: float = 300,
+    max_area: float = 1500,
+    max_aspect_ratio: float = 4.0,
+    min_solidity: float = 0.65,
+    target_width: int = 640,
+    return_steps: bool = False,
+) -> Output:
+    """Resize, segment dark regions locally, and filter contours in working pixels.
+
+    Area is contour area, aspect ratio is long/short side of the bounding
+    rectangle, and solidity is contour area divided by convex hull area.
+    Accepted components retain their original foreground pixels, including holes.
+    """
+    road = as_bool(lane_mask)
+    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3 or image_rgb.dtype != np.uint8:
+        raise ValueError("image_rgb phải là ảnh RGB uint8 dạng (H, W, 3)")
+    height, width = image_rgb.shape[:2]
+    if road.shape != (height, width) or min(height, width, target_width) < 1:
+        raise ValueError("LANE phải cùng kích thước ảnh và kích thước phải dương")
+    if block_size < 3 or block_size % 2 == 0:
+        raise ValueError("block_size phải là số lẻ lớn hơn hoặc bằng 3")
+    if not (0 <= min_area <= max_area and max_aspect_ratio >= 1 and 0 <= min_solidity <= 1):
+        raise ValueError("Ngưỡng diện tích, tỷ lệ khung hoặc độ đặc không hợp lệ")
+
+    size = (target_width, max(1, round(height * target_width / width)))
+    interpolation = cv2.INTER_AREA if target_width <= width else cv2.INTER_LINEAR
+    resized = cv2.resize(image_rgb, size, interpolation=interpolation)
+    road_small = cv2.resize(road.astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) > 0
+    gray, blurred, valid = preprocess_gray(resized, road_small, blur_ksize)
+    local_mean = masked_local_mean(blurred, valid, block_size)
+    threshold = (local_mean - blurred > offset) & valid
+    cleaned = postprocess(threshold, valid, open_ksize=open_ksize, close_ksize=close_ksize, min_area=1)
+
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(cleaned.astype(np.uint8), connectivity=8)
+    keep = np.zeros(n, dtype=bool)
+    for label, (x, y, w, h, pixel_count) in enumerate(stats[1:], 1):
+        if pixel_count < min_area or max(w, h) / min(w, h) > max_aspect_ratio:
+            continue
+        component = (labels[y:y + h, x:x + w] == label).astype(np.uint8)
+        contours, _ = cv2.findContours(component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contour = max(contours, key=cv2.contourArea)
+        area = cv2.contourArea(contour)
+        if min_area <= area <= max_area:
+            hull_area = cv2.contourArea(cv2.convexHull(contour))
+            keep[label] = hull_area > 0 and area / hull_area >= min_solidity
+
+    mask = cv2.resize(keep[labels].astype(np.uint8), (width, height), interpolation=cv2.INTER_NEAREST) > 0
+    mask &= road
+    if not return_steps:
+        return mask
+    bounding_boxes = np.zeros_like(gray)
+    for x, y, w, h, _ in stats[keep]:
+        cv2.rectangle(bounding_boxes, (x, y), (x + w - 1, y + h - 1), 1, 1)
+    steps = {
+        "gray": gray,
+        "blurred": blurred,
+        "local_mean": local_mean.astype(np.uint8),
+        "raw_mask": threshold,
+        "post_close": cleaned,
+        "bounding_boxes": bounding_boxes > 0,
+    }
+    steps = {key: cv2.resize(value.astype(np.uint8), (width, height), interpolation=cv2.INTER_NEAREST)
+             .astype(value.dtype) for key, value in steps.items()}
+    steps["post_final"] = mask
+    info = {"target_width": float(target_width), "n_candidates": float(n - 1), "n_kept": float(keep.sum())}
+    return SegResult(mask, steps, info)
+
+
 BASELINES: Dict[str, Callable[..., Output]] = {
     "B0_otsu_global": otsu_global,
     "B1_otsu_bimodal": otsu_bimodal,
@@ -432,5 +509,6 @@ BASELINES: Dict[str, Callable[..., Output]] = {
     "B3_relative_median": relative_median,
     "B4_wang": wang_baseline,
     "B5_jakstys": jakstys_baseline,
+    "B6_adaptive_threshold_v2": adaptive_threshold_v2,
 }
-"""Tên → hàm baseline (B0–B5). Phương pháp đề xuất ở pothole_shadow.proposed.PROPOSED."""
+"""Tên → hàm baseline (B0–B6). Phương pháp đề xuất ở pothole_shadow.proposed.PROPOSED."""
