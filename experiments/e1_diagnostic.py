@@ -2,7 +2,7 @@
 Thí nghiệm E1 — Chứng cứ thách thức (Challenge Evidence) trên tập EVAL.
 
 Chạy các baseline đã chốt tham số trên tập DEV (`B0_otsu_global`, `B1_otsu_bimodal`,
-`B2_adaptive_local`, `B3_relative_median`) trên toàn bộ 171 ảnh EVAL có ổ gà đã được
+`B2_adaptive_local`, `B3_relative_median`, `B4_wang`, `B5_jakstys`) trên toàn bộ 171 ảnh EVAL có ổ gà đã được
 phân tầng bóng bằng tay (tier_1 / tier_2 / tier_3), xuất ra đầy đủ bảng số liệu,
 biểu đồ xu hướng, >= 3 ảnh thất bại tiêu biểu và phép thử đối chứng bóng có kiểm soát
 phục vụ trực tiếp cho Mục 4 Báo cáo ("Phân tích thách thức").
@@ -11,6 +11,7 @@ Cách chạy:
     python experiments/e1_diagnostic.py
 """
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -38,6 +39,7 @@ from pothole_shadow.evaluation import (
     pothole_darkness,
     summarize_by_group,
 )
+from pothole_shadow.evaluation.runner import MethodParams
 
 TIER_ORDER = ["tier_1", "tier_2", "tier_3"]
 TIER_LABELS = {
@@ -45,11 +47,13 @@ TIER_LABELS = {
     "tier_2": "Tier 2\n(Bóng vừa 5–30%)",
     "tier_3": "Tier 3\n(Bóng nặng / đè ổ gà)",
 }
-PLOT_METHODS = ["B2_adaptive_local", "B3_relative_median", "B0_otsu_global"]
+PLOT_METHODS = ["B2_adaptive_local", "B3_relative_median", "B0_otsu_global", "B4_wang", "B5_jakstys"]
 METHOD_STYLES = {
     "B2_adaptive_local": {"label": "B2: Adaptive Local (Baseline chính)", "color": "#1f77b4", "marker": "o", "lw": 2.4},
     "B3_relative_median": {"label": "B3: Relative Median", "color": "#ff7f0e", "marker": "s", "lw": 1.8},
     "B0_otsu_global": {"label": "B0: Otsu Global (TOPIC §8)", "color": "#d62728", "marker": "^", "lw": 1.8},
+    "B4_wang": {"label": "B4: Wang", "color": "#2ca02c", "marker": "D", "lw": 1.8},
+    "B5_jakstys": {"label": "B5: Jakštys", "color": "#9467bd", "marker": "P", "lw": 1.8},
 }
 
 REPORT_COLS = [
@@ -340,6 +344,7 @@ def run_controlled_shadow_check(
     dark_thr: float,
     out_csv: Path,
     out_fig: Path,
+    method_params: MethodParams | None = None,
 ) -> pd.DataFrame:
     """
     Đối chứng cô lập nguyên nhân: trên chính các ảnh EVAL tier_1 có ổ gà tối rõ (darkness <= dark_thr),
@@ -347,6 +352,7 @@ def run_controlled_shadow_check(
     """
     ks = [1.0, 0.8, 0.6, 0.4]
     methods = {m: BASELINES[m] for m in PLOT_METHODS}
+    params_by_method = method_params or {}
     rows = []
     n_used = 0
 
@@ -362,7 +368,8 @@ def run_controlled_shadow_check(
         for k in ks:
             img_k = apply_shadow(rgb, soft, k)
             for mname, fn in methods.items():
-                pred = fn(img_k, s.lane_mask)
+                params = params_by_method.get(mname, {}).get(s.sample_id, {})
+                pred = fn(img_k, s.lane_mask, **params)
                 r = evaluate(pred, s.pothole_mask, s.lane_mask, shadow_mask=hard)
                 rows.append({"idx": i, "method": mname, "k": k, **r})
 
@@ -408,6 +415,8 @@ def write_markdown_summary(
     confounders: pd.DataFrame,
     cases: List[Dict[str, object]],
     ctrl: pd.DataFrame,
+    wang_mode: str = "lane",
+    jakstys_mode: str = "lane",
 ) -> None:
     """Xuất bản tóm tắt Markdown sẵn sàng copy số liệu vào Mục 4 Báo cáo."""
     def fmt_table(df: pd.DataFrame, cols: List[str]) -> str:
@@ -426,6 +435,8 @@ def write_markdown_summary(
     ]
     lines = [
         "# Tóm tắt kết quả Thí nghiệm E1 (Chứng cứ thách thức – Tập EVAL)",
+        "",
+        f"Chế độ Wang là `{wang_mode}`. Chế độ Jakštys là `{jakstys_mode}`.",
         "",
         "## 1. Bảng chỉ số theo tầng bóng — Toàn bộ 171 ảnh EVAL có ổ gà",
         fmt_table(summary_all, short_cols),
@@ -455,6 +466,9 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=ROOT / "experiments" / "outputs" / "e1")
     parser.add_argument("--dark-thr", type=float, default=0.9, help="Ngưỡng darkness để lọc tập con ổ gà tối rõ.")
     parser.add_argument("--no-synthetic", action="store_true", help="Bỏ qua phần đối chứng bóng nhân tạo.")
+    parser.add_argument("--wang-mode", choices=("lane", "boxes"), default="lane", help="Vùng xử lý của Wang.")
+    parser.add_argument("--jakstys-mode", choices=("lane", "boxes"), default="lane", help="Vùng xử lý của Jakštys.")
+    parser.add_argument("--boxes-json", type=Path, default=ROOT / "data" / "boxes.json", help="Tọa độ box cho chế độ boxes.")
     args = parser.parse_args()
 
     out_dir: Path = args.output_dir
@@ -462,9 +476,24 @@ def main() -> None:
 
     ds = RoadDataset(split="eval", only_potholes=True, root_dir=ROOT)
     assert set(ds.df["split"]) == {"eval"}, "E1 chỉ được phép chạy trên tập EVAL!"
+    method_params = None
+    boxed_methods = [
+        name for name, mode in (("B4_wang", args.wang_mode), ("B5_jakstys", args.jakstys_mode))
+        if mode == "boxes"
+    ]
+    if boxed_methods:
+        manifest = json.loads(args.boxes_json.read_text(encoding="utf-8-sig"))
+        boxes_by_id = {sample["sample_id"]: sample["boxes_xywh"] for sample in manifest["samples"]}
+        box_params = {
+            sample_id: {"mode": "boxes", "boxes": boxes_by_id.get(sample_id, [])}
+            for sample_id in ds.df["sample_id"]
+        }
+        method_params = {name: box_params for name in boxed_methods}
+        empty = sum(not params["boxes"] for params in box_params.values())
+        print(f"[E1] {', '.join(boxed_methods)}: {empty}/{len(ds)} ảnh không có khung và sẽ trả mask rỗng.")
     print(f"[E1] Bắt đầu đánh giá {len(BASELINES)} baseline trên {len(ds)} ảnh EVAL...")
 
-    per_image = evaluate_methods(ds, BASELINES, dark_thr=args.dark_thr)
+    per_image = evaluate_methods(ds, BASELINES, dark_thr=args.dark_thr, method_params=method_params)
     per_image.to_csv(out_dir / "e1_per_image.csv", index=False)
 
     summary_all = _order_tiers(summarize_by_group(per_image, ("method", "tier")))
@@ -484,11 +513,15 @@ def main() -> None:
             dark_thr=args.dark_thr,
             out_csv=out_dir / "e1_controlled_shadow.csv",
             out_fig=out_dir / "fig3_e1_controlled_shadow.png",
+            method_params=method_params,
         )
     else:
         ctrl = pd.DataFrame()
 
-    write_markdown_summary(out_dir / "e1_summary.md", summary_all, summary_dark, confounders, cases, ctrl)
+    write_markdown_summary(
+        out_dir / "e1_summary.md", summary_all, summary_dark, confounders, cases, ctrl,
+        args.wang_mode, args.jakstys_mode,
+    )
 
     print("\n=== [E1] BẢNG TỔNG HỢP TOÀN TẬP EVAL (171 ẢNH) ===")
     print(summary_all[REPORT_COLS].round(3).to_string(index=False))

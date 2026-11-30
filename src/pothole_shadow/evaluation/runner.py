@@ -16,7 +16,8 @@ import pandas as pd
 from ..dataset import RoadSample
 from .metrics import NAN, aggregate, evaluate
 
-SegCallable = Callable[[np.ndarray, np.ndarray], Union[np.ndarray, object]]
+SegCallable = Callable[..., Union[np.ndarray, object]]
+MethodParams = Mapping[str, Mapping[str, Mapping[str, object]]]
 
 
 def ensure_mask_shape(
@@ -71,9 +72,12 @@ def evaluate_methods(
     iou_thr: float = 0.5,
     boundary_tol: float = 2.0,
     dark_thr: float = 0.9,
+    *,
+    method_params: MethodParams | None = None,
 ) -> pd.DataFrame:
     """
     Chạy đánh giá 1 nhóm thuật toán trên 1 tập dữ liệu RoadSample.
+    method_params[method_name][sample_id] cung cấp tham số riêng theo ảnh.
 
     Trả về DataFrame dạng 1 dòng = 1 cặp (ảnh, phương pháp), gồm đầy đủ:
       - Thông tin mẫu: sample_id, state, route, split, tier, shadow_ratio_percent,
@@ -86,6 +90,7 @@ def evaluate_methods(
           * ms: thời gian chạy mỗi ảnh (mili-giây).
     """
     rows: List[Dict[str, object]] = []
+    params_by_method = method_params or {}
 
     for idx, sample in enumerate(dataset):
         rgb = cv2.cvtColor(sample.image_bgr, cv2.COLOR_BGR2RGB)
@@ -114,8 +119,9 @@ def evaluate_methods(
         }
 
         for method_name, fn in methods.items():
+            params = params_by_method.get(method_name, {}).get(sample.sample_id, {})
             t0 = time.perf_counter()
-            pred = _extract_mask(fn(rgb, lane))
+            pred = _extract_mask(fn(rgb, lane, **params))
             ms = 1000.0 * (time.perf_counter() - t0)
 
             m = evaluate(

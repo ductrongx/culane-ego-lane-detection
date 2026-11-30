@@ -30,11 +30,22 @@ Chạy toàn bộ thí nghiệm E1 bằng 1 lệnh từ thư mục gốc dự á
 | `--output-dir` | `experiments/outputs/e1` | Thư mục lưu toàn bộ file CSV, Markdown và hình PNG xuất ra. |
 | `--dark-thr` | `0.9` | Ngưỡng `darkness` để lọc tập con ảnh có ổ gà tối rõ hơn mặt đường. |
 | `--no-synthetic` | `False` | Bỏ qua bước đối chứng bóng nhân tạo (chạy nhanh hơn, chỉ xuất kết quả bóng thật). |
+| `--wang-mode` | `lane` | Chọn `lane` để chạy Wang trên `LANE`, hoặc `boxes` để chạy từng khung. |
+| `--jakstys-mode` | `lane` | Chọn `lane` để xử lý quanh tâm hình chữ nhật bao `LANE`, hoặc `boxes` để chạy từng khung. |
+| `--boxes-json` | `data/boxes.json` | Tệp box dùng chung cho Wang và Jakštys ở chế độ `boxes`. |
 
 Ví dụ chạy nhanh không gồm bóng nhân tạo:
 ```powershell
 .venv\Scripts\python.exe experiments\e1_diagnostic.py --no-synthetic
 ```
+
+So sánh Wang và Jakštys trong cùng khung trên ảnh gốc có bóng thật.
+
+```powershell
+.venv\Scripts\python.exe experiments\e1_diagnostic.py --wang-mode boxes --jakstys-mode boxes --no-synthetic --output-dir experiments/outputs/e1_wang_jakstys_boxes
+```
+
+E1 lấy box theo `sample_id` và dùng lại cho ảnh gốc lẫn các mức bóng mô phỏng nếu bật đối chứng. Ảnh thiếu box vẫn được tính và thuật toán chạy ở chế độ `boxes` trả mask rỗng. Với box sinh từ nhãn, kết quả đo chất lượng phân vùng khi đã được cung cấp vị trí.
 
 ---
 
@@ -62,15 +73,17 @@ Lấy từ `BASELINES` trong [`src/pothole_shadow/baselines/baselines.py`](../sr
 | **B0** | `otsu_global` | mặc định (`TOPIC.md` §8) | Baseline tham chiếu "sách giáo khoa" (ngưỡng toàn cục). |
 | **B3** | `relative_median` | `ratio=0.9` | Baseline ngưỡng toàn cục tương đối theo trung vị mặt đường. |
 | **B1** | `otsu_bimodal` | `max_valley_ratio=0.85, max_dark_fraction=0.1` | Kiểm chứng hạn chế của kiểm tra 2 đỉnh (gần như luôn trả mask rỗng). |
+| **B4** | `wang_baseline` | Chế độ `lane` dùng diện tích ellipse tối thiểu `600 px²` và MRF `beta=0.8`. Chế độ `boxes` dùng `250 px²`, median `9×9`, MRF `beta=0.2` và kernel co `7×7` ở bước tinh chỉnh, không giãn thêm mask đầu ra. | Wavelet và MRF, có tùy chọn xử lý trong khung cho trước. |
+| **B5** | `jakstys_baseline` | Ngưỡng thích nghi Gaussian `31×31`, offset `3`; nối ứng viên bằng Dijkstra. | [Tìm đường bao theo tia từ tâm vùng xử lý](baseline_jakstys.md). |
 
-*(Tất cả cùng dùng chung bước hậu xử lý trong `src/pothole_shadow/core/postprocess.py`: mở elip `7×7`, đóng elip `7×7`, loại vùng `< 300 px`).*
+B0–B3 dùng hậu xử lý chung với kernel mở và đóng `7×7` và ngưỡng vùng `300 px`. Wang và Jakštys giữ các bước tinh chỉnh riêng và dùng hậu xử lý chung để giới hạn mask theo vùng xử lý.
 
 ---
 
 ## 4. Quy trình xử lý bên trong `e1_diagnostic.py`
 
 1. **Đánh giá hàng loạt (`evaluate_methods` trong `runner.py`):**
-   Chạy 4 baseline trên toàn bộ 171 ảnh `eval` (684 lượt dự đoán), đo thời gian chạy (ms) và gọi `evaluate(pred, gt, lane_mask, shadow_mask)` cho từng ảnh.
+   Chạy 6 baseline trên tập `eval`, đo thời gian chạy (ms) và gọi `evaluate(pred, gt, lane_mask, shadow_mask)` cho từng ảnh.
 2. **Tổng hợp theo 3 tầng bóng (`summarize_by_group`):**
    - Nhóm theo `(method, tier)` trên **toàn bộ 171 ảnh `eval`**.
    - Nhóm theo `(method, tier)` trên **tập con 67 ảnh ổ gà tối rõ** (`darkness <= 0.9`, gồm 59 `tier_1`, 4 `tier_2`, 4 `tier_3`) để loại trừ ảnh hưởng của ổ gà sáng màu lộ đá dăm.
@@ -79,7 +92,7 @@ Lấy từ `BASELINES` trong [`src/pothole_shadow/baselines/baselines.py`](../sr
 4. **Chọn và trực quan hóa 4 ca thất bại tiêu biểu (`plot_failure_cases`):**
    Tự động chọn 2 ảnh `tier_2` có tỉ lệ báo nhầm trong bóng cao nhất và 2 ảnh `tier_3` có bóng đè ổ gà / sai số hư hỏng lớn nhất; vẽ lưới 4 cột so sánh trực tiếp `B0` và `B2` với bảng màu phân tách `TP / FP trong bóng / FP ngoài bóng / FN`.
 5. **Đối chứng cô lập nguyên nhân bằng bóng nhân tạo (`run_controlled_shadow_check`):**
-   Lấy 59 ảnh `eval tier_1` có ổ gà tối rõ, giữ nguyên 100% mặt đường & ổ gà, chỉ phủ mảng bóng nhân tạo chiếm 30% mặt đường (mô hình $I' = I \cdot L$) với hệ số sáng giảm dần $k \in \{1.0, 0.8, 0.6, 0.4\}$ rồi đo lại `B2`, `B3`, `B0`.
+   Lấy 59 ảnh `eval tier_1` có ổ gà tối rõ, phủ mảng bóng nhân tạo chiếm 30% mặt đường (mô hình $I' = I \cdot L$) với hệ số sáng giảm dần $k \in \{1.0, 0.8, 0.6, 0.4\}$ rồi đo lại `B2`, `B3`, `B0`, `B4` và `B5`.
 
 ---
 
@@ -114,7 +127,7 @@ Sau khi chạy xong, script tự động sinh **9 tệp** tại `experiments/out
 
 | Tệp xuất ra | Loại | Nội dung & Cách dùng trong Báo cáo |
 |---|---|---|
-| `e1_per_image.csv` | Dữ liệu thô | Kết quả đầy đủ 684 dòng (`171 ảnh × 4 baseline`) kèm mọi metric (kể cả `mcc`, `boundary_f1`, `hd95`) dùng để tra cứu hoặc làm Phụ lục. |
+| `e1_per_image.csv` | Dữ liệu thô | Một dòng trên mỗi cặp ảnh và baseline, kèm mọi metric (kể cả `mcc`, `boundary_f1`, `hd95`). |
 | `e1_summary_all_eval.csv` | Bảng tổng hợp | Bảng metric theo 3 tầng trên **toàn bộ 171 ảnh `eval`**. |
 | `e1_summary_dark_potholes.csv` | Bảng tổng hợp | Bảng metric theo 3 tầng trên **67 ảnh ổ gà tối rõ** (`darkness <= 0.9`). |
 | `e1_confounder_stats.csv` | Bảng kiểm chứng | So sánh đặc trưng nền/ổ gà giữa 3 tầng để lập luận cô lập nguyên nhân `C`. |

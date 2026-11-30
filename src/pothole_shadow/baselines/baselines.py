@@ -18,11 +18,10 @@ Giao diện chung của mọi baseline:
 Tham số mặc định của B1–B3 được chọn trên tập DEV ít bóng (micro-IoU cao nhất),
 xem notebooks/02_baselines_dev.ipynb §2. B0 giữ nguyên tham số của TOPIC.md §8.
 
-Tất cả baseline cùng chung giả định cốt lõi mà thách thức C phá vỡ:
-    "ổ gà là vùng TỐI hơn mặt đường xung quanh".
-Chúng chỉ khác nhau ở cách định nghĩa "tối hơn" (so với ngưỡng nào), còn bước
-hậu xử lý (postprocess.postprocess) dùng chung với phương pháp P.
+B0–B3 dựa vào giả định ổ gà tối hơn mặt đường xung quanh. B4 dùng năng lượng
+wavelet và MRF của Wang. B5 tìm đường bao theo tia và đồ thị của Jakštys.
 """
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Tuple, Union
 
@@ -30,7 +29,8 @@ import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from ..core.postprocess import as_bool, postprocess
+from ..core.postprocess import postprocess
+from ..core.preprocessing import RegionMode, preprocess_gray, processing_crops, processing_regions
 
 
 @dataclass
@@ -47,21 +47,6 @@ Output = Union[np.ndarray, SegResult]
 # ----------------------------------------------------------------------------
 # Các bước dùng chung
 # ----------------------------------------------------------------------------
-def preprocess_gray(image_rgb: np.ndarray, lane_mask: np.ndarray, blur_ksize: int = 5) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """
-    Bước chung đầu mọi baseline: RGB → xám → lọc Gaussian (giảm nhiễu hạt nhựa đường).
-    Trả (gray, blurred, road) với road là mặt nạ bool của mặt đường.
-    """
-    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
-        raise ValueError("image_rgb phải có dạng (H, W, 3)")
-    road = as_bool(lane_mask)
-    if road.shape != image_rgb.shape[:2]:
-        raise ValueError("lane_mask phải cùng kích thước với ảnh")
-    gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
-    blurred = cv2.GaussianBlur(gray, (blur_ksize, blur_ksize), 0) if blur_ksize > 1 else gray.copy()
-    return gray, blurred, road
-
-
 def otsu_threshold(values: np.ndarray) -> Tuple[int, float]:
     """
     Ngưỡng Otsu cho mảng giá trị uint8 (chỉ các pixel được truyền vào, không phải cả ảnh).
@@ -345,12 +330,107 @@ def relative_median(
 
 
 # ----------------------------------------------------------------------------
-# Bảng tra
+# B4 — Wang
 # ----------------------------------------------------------------------------
+def wang_baseline(
+    image_rgb: np.ndarray,
+    lane_mask: np.ndarray,
+    blur_ksize: int = 1,
+    open_ksize: int = 1,
+    close_ksize: int = 1,
+    min_area: int = 1,
+    return_steps: bool = False,
+    *,
+    mode: RegionMode = "lane",
+    boxes: Iterable[Sequence[int]] | None = None,
+    **wang_params,
+) -> Output:
+    """Run Wang on the lane or independently in each box and merge the results.
+
+    Box mode takes [x, y, width, height] in original-image pixels. An empty
+    list yields an empty mask. Extra morphology defaults to identity because
+    Wang already refines its mask. Per-box diagnostics use the box_N_ prefix.
+    """
+    from .wang import WANG_BOX_PARAMS, WANG_DEV_PARAMS, wang_wavelet
+
+    if image_rgb.dtype != np.uint8:
+        raise ValueError("image_rgb must have dtype uint8")
+    defaults = WANG_BOX_PARAMS if mode == "boxes" else WANG_DEV_PARAMS
+    parameters = {**defaults, **wang_params}
+
+    raw = np.zeros(image_rgb.shape[:2], dtype=bool)
+    valid = np.zeros_like(raw)
+    steps = {}
+    info = {}
+    regions = processing_regions(image_rgb, lane_mask, mode=mode, boxes=boxes)
+    for index, region in enumerate(regions, 1):
+        result = wang_wavelet(
+            image_rgb, region, blur_ksize=blur_ksize, return_steps=return_steps, **parameters
+        )
+        valid |= region
+        if return_steps:
+            prefix = f"box_{index}_" if mode == "boxes" else ""
+            steps.update({prefix + name: value for name, value in result.steps.items()})
+            info.update({prefix + name: value for name, value in result.info.items()})
+            raw |= result.mask
+        else:
+            raw |= result
+    return _finish(raw, valid, _default_post(open_ksize, close_ksize, min_area), return_steps, steps, info)
+
+
+def jakstys_baseline(
+    image_rgb: np.ndarray,
+    lane_mask: np.ndarray,
+    blur_ksize: int = 1,
+    open_ksize: int = 1,
+    close_ksize: int = 1,
+    min_area: int = 1,
+    return_steps: bool = False,
+    *,
+    mode: RegionMode = "lane",
+    boxes: Iterable[Sequence[int]] | None = None,
+    **jakstys_params,
+) -> Output:
+    """Segment each supplied box independently or use the lane's bounding rectangle."""
+    from .jakstys import jakstys_radial
+
+    if image_rgb.dtype != np.uint8:
+        raise ValueError("image_rgb must have dtype uint8")
+    raw = np.zeros(image_rgb.shape[:2], dtype=bool)
+    valid = np.zeros_like(raw)
+    steps = {}
+    info = {}
+    crops = processing_crops(image_rgb, lane_mask, mode=mode, boxes=boxes)
+    for index, (crop, road) in enumerate(crops, 1):
+        if mode == "lane":
+            x, y, w, h = cv2.boundingRect(road.astype(np.uint8))
+            if not w or not h:
+                continue
+            crop = np.s_[y:y + h, x:x + w]
+            road = road[crop]
+        result = jakstys_radial(
+            image_rgb[crop], road, blur_ksize=blur_ksize, return_steps=return_steps, **jakstys_params
+        )
+        valid[crop] |= road
+        if return_steps:
+            prefix = f"box_{index}_" if mode == "boxes" else ""
+            for name, value in result.steps.items():
+                step = np.zeros(raw.shape, dtype=value.dtype)
+                step[crop] = value
+                steps[prefix + name] = step
+            info.update({prefix + key: value for key, value in result.info.items()})
+            raw[crop] |= result.mask
+        else:
+            raw[crop] |= result
+    return _finish(raw, valid, _default_post(open_ksize, close_ksize, min_area), return_steps, steps, info)
+
+
 BASELINES: Dict[str, Callable[..., Output]] = {
     "B0_otsu_global": otsu_global,
     "B1_otsu_bimodal": otsu_bimodal,
     "B2_adaptive_local": adaptive_local,
     "B3_relative_median": relative_median,
+    "B4_wang": wang_baseline,
+    "B5_jakstys": jakstys_baseline,
 }
-"""Tên → hàm baseline (B0–B3). Phương pháp đề xuất ở pothole_shadow.proposed.PROPOSED."""
+"""Tên → hàm baseline (B0–B5). Phương pháp đề xuất ở pothole_shadow.proposed.PROPOSED."""
