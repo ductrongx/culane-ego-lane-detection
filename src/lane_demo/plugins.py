@@ -26,6 +26,17 @@ class Detector:
     video_fps_limit: float | None = None
 
 
+def compare_frame(compare: Callable[[np.ndarray], Comparison], frame: np.ndarray) -> Comparison:
+    result = compare(frame)
+    if not isinstance(result, Comparison):
+        raise TypeError("compare(frame) phải trả về một Comparison.")
+    for output in (result.baseline, result.proposed):
+        if (not isinstance(output, np.ndarray) or output.dtype != np.uint8
+                or output.ndim != 3 or output.shape[2] != 3 or not output.size):
+            raise ValueError("Ảnh kết quả của package phải là mảng BGR uint8 có 3 kênh.")
+    return result
+
+
 def discover(source_root: Path) -> dict[str, str]:
     plugins = {"lane_curvature": "lane_curvature.demo_plugin"}
     if source_root.is_dir():

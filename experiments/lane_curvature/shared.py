@@ -51,7 +51,8 @@ def read_config(path):
         raise ValueError("Method parameters must come from DEV")
     if "fan_weight" not in payload["parameters"]:
         raise ValueError("This parameter file predates the perspective and curve evidence search. Run E2 again.")
-    return PConfig(**{"verify_pair": False, "stripe_mix": 0., **payload["parameters"]})
+    return PConfig(**{"verify_pair": False, "stripe_mix": 0., "direction_weight": 0., "far_join": 0,
+                      **payload["parameters"]})
 
 
 def compare(observations, config):

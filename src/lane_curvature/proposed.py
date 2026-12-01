@@ -7,6 +7,9 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d
 
 from .baselines import b0, robust_fit
+from .curve_path import path_evidence, select_paths
+from .directional_evidence import aligned_support, directional_gain, tangent_field
+from .far_curve import refine_far
 from .features import BLOCKS, NEAR_ROWS, ROWS, SEARCH_ROWS, SIZE, T, WIDE_ROWS, Observations
 from .stripe_evidence import stripe_centers
 
@@ -43,6 +46,10 @@ class PConfig:
     stripe_mix: float = 1.
     stripe_near_weight: float = .28
     stripe_margin: float = .01
+    direction_weight: float = .40
+    direction_margin: float = .050
+    far_join: int = 240
+    far_margin: float = .50
 
     def __post_init__(self):
         if (any(not 0 <= limit <= MAX_BEND or limit % BEND_STEP
@@ -54,6 +61,10 @@ class PConfig:
                 or not 0. <= self.stripe_mix <= 1.
                 or not np.isfinite([self.stripe_near_weight, self.stripe_margin]).all()
                 or min(self.stripe_near_weight, self.stripe_margin) < 0
+                or not 0. <= self.direction_weight <= 1.
+                or not np.isfinite(self.direction_margin) or self.direction_margin < 0
+                or self.far_join not in (0, 240, 250, 260, 270)
+                or not np.isfinite(self.far_margin) or self.far_margin < 0
                 or not np.isfinite([self.verification_margin, self.verification_near_gain,
                                      self.verification_max_offset]).all()
                 or min(self.verification_margin, self.verification_near_gain, self.verification_max_offset) < 0
@@ -63,7 +74,7 @@ class PConfig:
 
 ENDPOINT_CONFIG = PConfig(bend_limit=16, pair_weight=.12, bend_penalty=.18, near_weight=.12,
                           wide_search=False, curve_limit=0, curve_penalty=0., curve_margin=0.,
-                          fan_weight=0., paint_mix=0., verify_pair=False, stripe_mix=0.)
+                          fan_weight=0., paint_mix=0., verify_pair=False, stripe_mix=0., direction_weight=0., far_join=0)
 
 
 @dataclass(frozen=True)
@@ -74,6 +85,8 @@ class Selection:
     bend: float
     pair_verified: bool = False
     stripe_verified: bool = False
+    direction_verified: bool = False
+    far_corrected: bool = False
 
 
 @dataclass(frozen=True)
@@ -125,7 +138,7 @@ def _grid(wide):
 
 
 def search(observed: Observations, bend_limit=MAX_BEND, *, wide=True, first_row=None,
-           near_weight=0., paint_mix=0.) -> Hypotheses:
+           near_weight=0., paint_mix=0., orientation=None, direction_weight=0.) -> Hypotheses:
     """Keep the best ridge-supported candidates per signed bend, for both sides."""
     if not 0 <= bend_limit <= MAX_BEND or bend_limit % BEND_STEP:
         raise ValueError("Search supports bend limits from 0 to 40 px in steps of 4.")
@@ -149,12 +162,20 @@ def search(observed: Observations, bend_limit=MAX_BEND, *, wide=True, first_row=
     # bright edge from dominating evidence gathered across the whole segment.
     votes = np.clip(maximum_filter1d(ridge, 5, axis=1) / 22, 0., 1.)
     near = observed.near_paint if near_weight else None
+    field = None if orientation is None else orientation[:, WIDE_ROWS.searchsorted(available)[active]]
     if near is not None:
         close_votes = np.clip(maximum_filter1d(near, 7, axis=1) / 20, 0., 1.)
     paths, supports = [], []
     for side_paths, indices, valid, neighbors, near_indices in sides:
         candidates = side_paths[keep]
-        strength = np.average(votes[rows, indices[keep, :, active]], axis=-1, weights=weights)
+        columns = indices[keep, :, active]
+        support = votes[rows, columns]
+        if field is not None:
+            span = ROWS[-1] - ROWS[0]
+            slope = (candidates[:, :, -1] - candidates[:, :, 0])[:, :, None] / span
+            slope = slope + 4. * bends[keep, None, None] / span * t
+            support = aligned_support(votes, field, columns, slope.astype(np.float32), direction_weight)
+        strength = np.average(support, axis=-1, weights=weights)
         if near is not None:
             corroboration = close_votes[np.arange(len(NEAR_ROWS)), near_indices[keep]]
             hits = corroboration > 0
@@ -320,7 +341,8 @@ def _narrow_camera_geometry(observed, baseline):
     return None
 
 
-def prepare(observed, bend_limit, near_weight, *, adaptive=True, wide=True, paint_mix=0.):
+def prepare(observed, bend_limit, near_weight, *, adaptive=True, wide=True, paint_mix=0.,
+            orientation=None, direction_weight=0.):
     geometry = _narrow_camera_geometry(observed, b0(observed)) if adaptive else None
     prior, first_row = None, None
     if geometry is not None:
@@ -330,7 +352,8 @@ def prepare(observed, bend_limit, near_weight, *, adaptive=True, wide=True, pain
             prior = GeometryPrior(width, center, None)
             first_row = int(min(vanishing_row + 16, 235))
     fits = search(observed, bend_limit, wide=wide, first_row=first_row, near_weight=near_weight,
-                  paint_mix=.55 if prior is not None else paint_mix)
+                  paint_mix=.55 if prior is not None else paint_mix, orientation=orientation,
+                  direction_weight=direction_weight)
     return fits, prior
 
 
@@ -381,9 +404,11 @@ def endpoint_p(observed: Observations, config: PConfig = ENDPOINT_CONFIG) -> Sel
     return select(fits, config, prior=prior, subpixel=True)
 
 
-def perspective_candidate(observations: Observations, config: PConfig) -> Selection:
+def perspective_candidate(observations: Observations, config: PConfig, *, orientation=None,
+                          direction_weight=0.) -> Selection:
     fits, prior = prepare(observations, max(config.bend_limit, config.curve_limit), config.near_weight,
-                          wide=config.wide_search, paint_mix=config.paint_mix)
+                          wide=config.wide_search, paint_mix=config.paint_mix, orientation=orientation,
+                          direction_weight=direction_weight)
     return _select_perspective(observations, fits, prior, config)
 
 
@@ -469,13 +494,31 @@ def accepts_stripe(evidence, margin):
 
 def proposed(observations: Observations, config: PConfig = PConfig()) -> Selection:
     reference = ridge_pair(observations, config)
-    if (not config.stripe_mix or observations.image is None or observations.wide_ridge is None
+    if (not (config.stripe_mix or config.direction_weight or config.far_join)
+            or observations.image is None or observations.wide_ridge is None
             or observations.wide_paint is None or observations.near_paint is None):
         return reference
-    alternate = stripe_bank(observations, stripe_centers(observations.image), config.stripe_mix)
-    candidate = perspective_candidate(alternate, replace(config, near_weight=config.stripe_near_weight))
-    evidence = stripe_agreement(observations, alternate, reference.x, candidate.x)
-    return replace(candidate, stripe_verified=True) if accepts_stripe(evidence, config.stripe_margin) else reference
+    centers = stripe_centers(observations.image)
+    paint_config = replace(config, near_weight=config.stripe_near_weight)
+    alternate = stripe_bank(observations, centers, config.stripe_mix or 1.)
+    if config.stripe_mix:
+        candidate = perspective_candidate(alternate, paint_config)
+        evidence = stripe_agreement(observations, alternate, reference.x, candidate.x)
+        if accepts_stripe(evidence, config.stripe_margin):
+            reference = replace(candidate, stripe_verified=True)
+    if config.direction_weight and np.isfinite(reference.x).all():
+        field = tangent_field(observations.image)
+        candidate = perspective_candidate(alternate, paint_config, orientation=field,
+                                          direction_weight=config.direction_weight)
+        evidence = path_evidence(observations, centers)
+        gains = directional_gain(reference.x, candidate.x, evidence, field[:, WIDE_ROWS.searchsorted(ROWS[0]):])
+        result = select_paths(reference.x, candidate.x, gains, config.direction_margin)
+        if result is not reference.x:
+            reference = replace(reference, x=result, direction_verified=True)
+    result = refine_far(reference.x, observations.image, config.far_join, config.far_margin)
+    if result is not reference.x:
+        return replace(reference, x=result, far_corrected=True)
+    return reference
 
 
 def previous_p(observed) -> Selection:

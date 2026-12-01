@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--params", type=Path, help="Optional DEV configuration to compare with the deployed P")
     parser.add_argument("--tracking", action="store_true", help="Evaluate both trackers and draw the current one")
+    parser.add_argument("--recover-yellow", action=argparse.BooleanOptionalAction, default=True,
+                        help="Enable yellow-divider recovery in P video")
     parser.add_argument("--visible-points", type=Path, help="Optional CSV with frame, side, y, x in 640x360 coordinates")
     args = parser.parse_args()
     cv2.setNumThreads(1)
@@ -39,7 +41,7 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     filename = "so_sanh_theo_doi_video.mp4" if args.tracking else "so_sanh_p_tung_khung.mp4"
     paths, latency = measure_video(args.video, args.output_dir / filename, read_config(args.params),
-                                   tracking=args.tracking)
+                                   tracking=args.tracking, recover_yellow=args.recover_yellow)
     summary = []
     for name, prediction in paths.items():
         displacement = np.abs(np.diff(np.asarray(prediction), axis=0))
@@ -78,12 +80,12 @@ def measure_visible_points(paths, points):
     return pd.DataFrame(results)
 
 
-def measure_video(source, output, config, *, tracking=False):
+def measure_video(source, output, config, *, tracking=False, recover_yellow=True):
     capture = cv2.VideoCapture(str(source))
     labels = (("B0", "P framewise", "P video") if tracking else ("B0", "P endpoint", "P current"))
     paths = {name: [] for name in labels}
     if tracking:
-        tracker = PaintLaneTracker()
+        tracker = PaintLaneTracker(recover_yellow=recover_yellow, config=config)
         old = VideoLaneTracker()
         paths["P video old"] = []
     latency = []

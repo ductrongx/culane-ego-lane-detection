@@ -20,4 +20,4 @@ def create_detector():
         )
 
     return Detector("Hạo B0 · Khớp đường thẳng", "Hạo P v0.2 · Cặp sợi và tiếp tuyến",
-                    compare, video_fps_limit=10.)
+                    compare, video_fps_limit=15.)

@@ -7,8 +7,9 @@ from scipy.ndimage import gaussian_filter1d
 from .features import NEAR_ROWS, WIDE_ROWS
 
 
-def stripe_centers(image):
-    rows = np.r_[WIDE_ROWS, NEAR_ROWS]
+def stripe_centers(image, rows=None):
+    if rows is None:
+        rows = np.r_[WIDE_ROWS, NEAR_ROWS]
     gray = cv2.GaussianBlur(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), (3, 3), .65)[rows]
     contrast = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, np.ones((1, 21), np.uint8))
     hue, sat, value = cv2.cvtColor(image[rows], cv2.COLOR_BGR2HSV).transpose(2, 0, 1)

@@ -239,7 +239,7 @@ Phép kiểm định giữ cả đáp ứng ridge và đáp ứng ở tâm dải
 
 **Dự đoán ghi trước khi chạy EVAL của lần sửa này.** Khi phần vạch còn có tín hiệu, dùng tâm dải sẽ giảm thiên lệch sang mép, và phép kiểm định phải cải thiện điểm ở khoảng biến dạng +8 đến +20 px. Cả hai nhánh giữ cùng họ parabol và giới hạn cong rộng 24 px, nên giới hạn biểu diễn lý tưởng vẫn khoảng 31,875 px cho sai số đầu mút 5 px. Điểm gãy vận hành vẫn dùng mức 75% ở hai bước liên tiếp. Nó có thể xuất hiện sớm hơn giới hạn hình học nếu cặp vạch đúng mất khỏi tập ứng viên. Pilot DEV cho phép hai biên cong độc lập trong dải rộng làm giảm Acc@5 cong rõ từ 44,32% xuống khoảng 36–39% nếu chọn thẳng ứng viên đó trên 150 ảnh DEV, nên lượt này giữ hình học cặp.
 
-### Kết quả bản nộp
+### Kết quả của phiên bản tâm dải
 
 E2 chạy 27 cấu hình trên 600 ảnh DEV và 20 clip DEV có biến dạng. Cấu hình được chọn dùng bản đồ tâm dải cho nhánh thứ hai, trọng số tín hiệu gần 0,28 và biên lợi ích tối thiểu 0,01. Điều kiện chọn yêu cầu điểm cong rõ và lỗi đầu mút trên ảnh DEV đạt ít nhất mức của P trước, với biên giảm tối đa một điểm phần trăm ở gần thẳng, cong nhẹ và mức nhân tạo +0 px. Điểm trung bình ở +8, +12, +16 và +20 px trên DEV tăng 69,74% → 71,51%. [Khóa E2](../experiments/outputs/lane_curvature/final/e2/selected_params.json) · [Khảo sát](../experiments/outputs/lane_curvature/final/e2/ranking.csv) · [Ảnh các bước](../experiments/outputs/lane_curvature/final/e2/pipeline_stages.png)
 
@@ -257,3 +257,73 @@ E3 bỏ riêng bản đồ tâm dải đưa Acc@5 cong rõ từ 52,03% về 50,4
 E4 có 17 clip. Ở +8 px, điểm tăng 69,79% → 74,73%. Ở +20 px, điểm tăng 57,35% → 64,97% và lỗi đầu mút giảm 34,30 → 26,69 px. B1 đạt 71,26% ở +20 px trong phép biến dạng chung. Mức +8 px vẫn ở dưới 75% và mức +12 px xác nhận, nên điểm gãy vận hành giữ ở +8 px. Kết quả phù hợp với dự đoán cải thiện ở dải cong vừa đến mạnh, đồng thời cho thấy giới hạn biểu diễn lý tưởng vẫn lạc quan so với suy luận từ ảnh. [E4](../experiments/outputs/lane_curvature/final/e4/controlled_summary.csv) · [Điểm gãy](../experiments/outputs/lane_curvature/final/e4/breakpoint.json)
 
 Với bộ theo dõi video, trên clip cua gắt MAE ở 30 điểm sơn kiểm tra của B0, P từng khung và P video lần lượt là 24,58, 14,24 và 4,28 px. Số lần dịch ngang trên 15 px tại các hàng từ 230 đến 320 lần lượt là 164, 152 và 17 trên 249 chuyển khung. Trên clip bóng cầu, P video có MAE 3,81 px ở 19 điểm sơn và 4 chuyển khung trên 299 vượt ngưỡng này. Đây là kiểm tra demo, còn bảng CULane E1–E4 dùng P từng ảnh. [So sánh clip cua gắt](../experiments/outputs/lane_demo/final_cua_gat/so_sanh_theo_doi_video.mp4) · [So sánh clip bóng cầu](../experiments/outputs/lane_demo/final_bong_cau/so_sanh_theo_doi_video.mp4)
+
+## P dùng hướng tiếp tuyến của vạch
+
+P tạo thêm một cặp ứng viên bằng cách chấm đồng thời tâm dải sơn và hướng của ứng viên. Tích gradient Sobel sau khi làm trơn tạo tensor cấu trúc cục bộ. P so hướng tiếp tuyến suy ra từ tensor với đạo hàm của từng đường cong ngay tại hàng đang xét. Hướng của hai mép đối diện trên cùng một vạch được xem là tương đương qua góc kép. Độ mạnh của tensor giảm khi vùng ảnh thiếu tương phản hoặc có nhiều hướng, nên một vùng mờ ít tác động lên điểm. Sau khi khớp, từng biên có thể chuyển sang ứng viên mới nếu bằng chứng có hướng tăng đủ trên toàn đoạn. Các hàng gần hai đầu được nhân trọng số 1,4 và hai biên cuối vẫn phải giữ đúng thứ tự. [Mã đo hướng](../src/lane_curvature/directional_evidence.py) · [Mã chọn biên](../src/lane_curvature/proposed.py)
+
+López và cộng sự dùng hướng ridge và độ mạnh ridge khi khớp cặp vạch bằng RANSAC. P dùng ý tưởng chấm theo hướng tiếp tuyến trong phép quét parabol hiện có, rồi kiểm tra từng biên với ứng viên tâm sơn. Một thử nghiệm khác dựa trên quy hoạch động của Jiao và cộng sự nối các độ lệch theo hàng và cho phép hai biên có phần hiệu chỉnh bậc ba riêng. Trên DEV, cấu hình nối điểm 12 px có thể đẩy Acc@5 cong rõ từ 47,84% lên 48,33%, đồng thời sai số đầu mút tăng từ 31,07 lên 31,47 px. Nhánh nối điểm được giữ trong mã thí nghiệm để tái lập. [López và cộng sự](https://portalrecerca.uab.cat/en/publications/robust-lane-markings-detection-and-road-geometry-computation/) · [Jiao và cộng sự](https://arxiv.org/abs/1903.02765) · [Thử nghiệm nối điểm](../experiments/lane_curvature/e2_paths.py)
+
+Trên 600 ảnh DEV và các clip DEV biến dạng, E2 chọn trọng số hướng 0,40 và ngưỡng lợi ích từng biên 0,05. Acc@5 DEV cong rõ tăng 47,84% → 48,49% và gần thẳng tăng 48,82% → 52,02%. Sai số đầu mút DEV cong rõ giảm 31,07 → 30,80 px. E1, E3 và E4 đọc cấu hình đã khóa. [Khóa E2](../experiments/outputs/lane_curvature/direction_candidate/e2/selected_params.json) · [Xếp hạng cấu hình](../experiments/outputs/lane_curvature/direction_candidate/e2/ranking.csv)
+
+| E1 · Acc@5 | Ảnh | B0 | B1 | P tâm dải | P tâm và hướng vạch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gần thẳng | 134 | 52,87% | 42,50% | 59,16% | 63,28% |
+| Cong nhẹ | 133 | 57,66% | 48,46% | 63,74% | 64,25% |
+| Cong rõ | 133 | 38,89% | 38,04% | 52,03% | 52,70% |
+| Tổng | 400 | 49,81% | 43,00% | 58,31% | 60,09% |
+
+Trong 133 ảnh cong rõ, lỗi đầu mút lớn nhất trung bình giảm 31,24 → 31,01 px. Lỗi đầu gần giảm 29,20 → 28,67 px. Acc@5 cong rõ của P mới hơn P tâm dải 0,67 điểm phần trăm. Khoảng 95% khi lấy mẫu lại theo clip là [−1,02; 2,26] điểm phần trăm, nên mức tăng còn nhỏ so với biến thiên mẫu. EVAL đã được sử dụng để đánh giá các phiên bản trước của dự án. [E1](../experiments/outputs/lane_curvature/direction_candidate/e1/summary.csv) · [E3 tắt tín hiệu hướng](../experiments/outputs/lane_curvature/direction_candidate/e3/summary.csv)
+
+Trong E3, giữ cùng nguồn bằng chứng và buộc ứng viên là đường thẳng làm Acc@5 cong rõ giảm 52,70% → 46,65% và lỗi đầu mút tăng 31,01 → 34,10 px. Gần thẳng, biến thể này đạt 65,26%. Đây là phần đối chứng kiểm tra trực tiếp đóng góp của mô hình cong. [Đối chứng E3](../experiments/outputs/lane_curvature/direction_candidate/e3/summary.csv)
+
+Trên 17 clip E4, P đạt 75,53% ở +8 px, so với 74,73% của bản tâm dải. Hai bước liên tiếp dưới 75% bắt đầu ở +12 px, muộn hơn một bước của phép quét. Ở +20 px, P đạt 63,37% so với 64,97% của bản tâm dải và 71,26% của B1. Đây là giới hạn quan trọng của P khi biến dạng mạnh. [E4](../experiments/outputs/lane_curvature/direction_candidate/e4/controlled_summary.csv) · [Điểm gãy](../experiments/outputs/lane_curvature/direction_candidate/e4/breakpoint.json)
+
+### Tìm lại vạch trên video
+
+Trên cua tay áo, vạch phân làn vàng có thể rời khỏi hành lang quanh dự đoán khung trước. Khi vết bám hiện tại thiếu sơn vàng, P video tìm các thành phần liên thông HSV trong toàn bề ngang ảnh. Dải ứng viên phải trải đủ theo chiều dọc và khớp một đường cong đều. Khi hai khung gốc liên tiếp xác nhận ứng viên gần nhau, bộ theo dõi khởi tạo lại phía trái và dịch vùng tìm biên phải cùng hướng trước khi chấm tín hiệu hiện tại. Bước tìm lại dựa trên màu vàng nên khả năng giúp ích phụ thuộc màu và độ rõ của vạch. Cách xác nhận qua nhiều khung tham khảo bài toán duy trì giả thuyết của Kim. [Kim](https://escholarship.org/content/qt50n0c8cg/qt50n0c8cg.pdf) · [Mã theo dõi](../src/lane_curvature/video_follow.py)
+
+| Clip kiểm tra | Điểm vạch thấy rõ | MAE B0 | MAE P từng khung | MAE P video | Chuyển khung dịch >15 px của P video |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cua tay áo, ngược sáng | 16 | 107,37 px | 76,48 px | 9,68 px | 36/249 |
+| Cua gắt liên tiếp | 30 | 24,58 px | 14,64 px | 4,28 px | 17/249 |
+| Bóng cầu | 19 | 14,00 px | 17,21 px | 3,81 px | 4/299 |
+
+Clip cua tay áo lấy giây 35 đến 45 của `harder_challenge_video.mp4`. Trước bước tìm lại vạch, P video có MAE 66,37 px và 57/249 lần dịch ở hàng y≥230 trên clip này. B0 chỉ phủ 13/16 điểm nên MAE của B0 tính trên 13 điểm có dự đoán. Số lần dịch đo chuyển động ngang giữa hai khung liên tiếp ở hàng y≥230, gồm cả chuyển động thật. Các điểm chọn thủ công trên phần sơn nhìn thấy phục vụ kiểm tra demo. Một số đầu xa vẫn lệch khi cua gắt hoặc nắng gắt xóa tương phản. [Video gốc Udacity](https://github.com/udacity/CarND-Advanced-Lane-Lines/blob/master/harder_challenge_video.mp4) · [Nhãn điểm cua tay áo](../experiments/lane_curvature/hairpin_video_visible_points.csv) · [So sánh B0 và P video, 25 fps](../experiments/outputs/lane_demo/oriented_cua_tay_ao/B0_vs_P_video_25fps.mp4)
+
+## Hiệu chỉnh độc lập ở đầu xa
+
+Quan sát clip cua phải ánh sáng đều ở giây 6,2 cho thấy vạch phải có độ võng 11,11 px so với dây cung qua hai đầu đoạn đo. P tâm và hướng vạch chỉ tạo 3,15 px ở cùng hàng đo. P mới lấy cặp biên của P trước làm điểm xuất phát rồi thử hiệu chỉnh riêng từng biên. Hiệu chỉnh là hàm bậc hai hoặc bậc ba theo khoảng cách đến hàng nối. Cả giá trị lẫn độ dốc của hiệu chỉnh đều bằng 0 ở hàng nối. Vì vậy phần đường từ hàng nối trở xuống giữ nguyên tọa độ, và tại chỗ nối hai đoạn có cùng tiếp tuyến.
+
+Ứng viên được chấm bằng tâm vạch, độ mạnh ridge và mức khớp hướng tiếp tuyến. Các hàng lấy mẫu dày hơn ở đầu xa, gồm các hàng phía trên miền dự đoán cũ nếu hai vạch còn phân biệt được. Mỗi biên của cặp gốc phải có tín hiệu đủ mạnh ở ít nhất sáu hàng thuộc đoạn 231–255 trước khi đầu xa được hiệu chỉnh. Ứng viên cũng phải có tín hiệu qua nhiều hàng, giữ được phần giữa và giữ thứ tự của hai biên. Nếu mức cải thiện theo ảnh dưới ngưỡng, P giữ biên cũ. Ý tưởng khớp đường cong sau bước khởi tạo tham khảo Aly. P dùng hiệu chỉnh cục bộ có ràng buộc nối và kiểm tra riêng từng biên trong tọa độ ảnh. [Aly](https://arxiv.org/abs/1411.7113) · [López và cộng sự](https://portalrecerca.uab.cat/en/publications/robust-lane-markings-detection-and-road-geometry-computation/) · [Mã hiệu chỉnh](../src/lane_curvature/far_curve.py)
+
+E2 khóa hàng nối y=240 và ngưỡng lợi ích 0,50 sau khi chạy 600 ảnh DEV và phép quét trên 20 clip DEV. Trên 200 ảnh DEV cong rõ, bước mới kích hoạt ở 5 ảnh. Sai số xa trung bình giảm 15,79 → 15,72 px, còn Acc@5 thay đổi từ 48,49% lên 48,52%. Đầu xa có ít tín hiệu hoặc lẫn vạch vẫn dùng P trước. `bend_px` trong E1 và E4 là độ uốn của parabol khởi tạo. Cờ `far_corrected` cho biết có bước hiệu chỉnh cục bộ hay không. [Cấu hình khóa](../experiments/outputs/lane_curvature/far_endpoint/e2/selected_params.json) · [Bảng xếp hạng DEV](../experiments/outputs/lane_curvature/far_endpoint/e2/ranking.csv)
+
+Trên clip cua phải ánh sáng đều, ở giây 6,2 độ võng của vạch phải được đánh dấu là 11,11 px. P cũ tạo 3,15 px và P mới tạo 9,24 px. Trong khoảng giây 4–8, sai số ngang trung bình ở bốn điểm đầu xa giảm 9,56 → 0,85 px. B0 đạt 6,65 px. Trên cả clip, với 78 điểm đánh dấu tại chín khung, sai số trung bình giảm 1,86 → 1,30 px. Đây là clip dùng để nhận diện lỗi và kiểm tra bản sửa. Chuỗi 300 khung cho thấy 10/299 lần dịch quá 15 px ở các hàng trên 240 của P mới, so với 0/299 của P cũ. Vùng từ hàng 240 trở xuống có 0/299 lần ở cả hai bản. [Nhãn điểm](../experiments/lane_curvature/clean_curve_visible_points.csv) · [Ảnh đầu xa phóng to](../experiments/outputs/lane_demo/clean_curve_far_refinement/dau_xa_phong_to.png) · [Video đối chiếu](../experiments/outputs/lane_demo/clean_curve_far_refinement/B0_P_cu_P_moi.mp4)
+
+| E1 · 400 ảnh thật | Acc@5 P cũ | Acc@5 P mới | Sai số đầu xa P cũ | Sai số đầu xa P mới |
+| --- | ---: | ---: | ---: | ---: |
+| Gần thẳng | 63,28% | 63,31% | 9,65 px | 9,62 px |
+| Cong nhẹ | 64,25% | 64,25% | 13,54 px | 13,53 px |
+| Cong rõ | 52,70% | 53,06% | 21,91 px | 21,56 px |
+
+E1 kích hoạt hiệu chỉnh ở 20/400 ảnh, gồm 15/133 ảnh cong rõ. Ở 15 ảnh cong rõ này, lỗi đầu xa giảm trung bình 3,13 px. Khi tính cả 133 ảnh, mức giảm trung bình là 0,35 px với khoảng lấy mẫu lại 95% theo clip từ −0,08 đến 0,84 px. E3 kiểm tra cùng cấu hình sau khi tắt hiệu chỉnh đầu xa. Điểm gãy E4 giữ ở +12 px. Ở +32 px, Acc@5 thay đổi 46,66% → 46,93%. Cấu hình mới phù hợp với các đoạn cong có vạch rõ và bổ sung một thay đổi nhỏ trên toàn bộ EVAL đã dùng trong các vòng trước. [E1](../experiments/outputs/lane_curvature/far_endpoint/e1/summary.csv) · [E3](../experiments/outputs/lane_curvature/far_endpoint/e3/summary.csv) · [E4](../experiments/outputs/lane_curvature/far_endpoint/e4/controlled_summary.csv)
+
+## Theo dõi qua nhiều khung trên đường có ánh sáng đều
+
+Hai clip đánh giá là đoạn cao tốc và đoạn cua phải có hai vạch trắng. Phép đo duyệt đủ 550 khung nguồn để tính độ dịch giữa khung liên tiếp. Sai số ngang so với vạch thật tính trên 119 điểm đánh dấu đã có. Các clip bóng cầu, ngược sáng và bóng cây được loại khỏi phép đo này.
+
+Trên cao tốc, đáp ứng sơn vàng bị chặn ở giá trị tối đa trên nhiều cột liền nhau. Điểm theo dõi có thể trôi tới mép dải dù nhiều hình liên tiếp vẫn thấy vạch. Bản mới tăng điểm theo khoảng cách ngang tới hai mép của dải màu vàng hẹp, có đối chiếu đáp ứng ridge. Ở cua phải, bộ khớp cũ dùng cùng hệ số điều chuẩn sai phân bậc hai cho mọi hàng. Bản mới giảm điều chuẩn ở đầu xa khi ba hàng liền nhau có bằng chứng vạch, cho phép đầu xa đổi hướng rõ hơn. Bản thử trước khi có kiểm tra lịch sử màu tạo hai bước nhảy ở gần giây 7,8. So lại từng ứng viên cho thấy nhánh tìm lại vạch vàng chọn vùng rìa đường trong cảnh hai biên trắng. Bản chốt yêu cầu bằng chứng màu vàng tích lũy qua nhiều khung trên chính vạch đang bám trước khi kích hoạt tìm lại.
+
+Việc dùng nhiều giả thuyết theo thời gian tham khảo Kim. Tìm đường liên tục trên các hàng ảnh bằng quy hoạch động tham khảo Jiao và cộng sự. Phần bổ sung của P là ưu tiên tâm dải màu khi điểm bị bão hòa, điều chuẩn thay đổi theo tín hiệu ở ba hàng liên tiếp, và điều kiện kích hoạt khôi phục theo lịch sử màu của vạch. [Kim](https://escholarship.org/content/qt50n0c8cg/qt50n0c8cg.pdf) · [Jiao và cộng sự](https://arxiv.org/abs/1903.02765) · [Mã theo dõi](../src/lane_curvature/video_follow.py)
+
+| Clip | Số khung | Điểm vạch | MAE B0 | MAE P video trước | MAE P video mới | Lần dịch >15 px của P video trước và mới |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cao tốc | 250 | 41 | 4,12 px | 1,96 px | 0,63 px | 0 → 0 trên 249 |
+| Cua phải vạch trắng | 300 | 78 | 5,61 px | 1,20 px | 1,03 px | 0 → 0 trên 299 |
+
+Trong 12 điểm gần thuộc biên vàng cao tốc, sai số giảm 3,02 → 0,56 px. Trên bảy điểm đầu xa của clip vạch trắng, sai số giảm 2,31 → 1,29 px. Chỉ số dịch ngang cũng bao gồm chuyển động thật của vạch giữa hai khung. Hai clip đã được dùng để tìm lỗi và kiểm tra bản sửa, nên các số liệu này mô tả hiệu quả trên đúng cảnh thử. E1–E4 dùng P từng khung. [Kết quả cao tốc](../experiments/outputs/lane_demo/tracking_clean/duong_cong_10s/summary.csv) · [Kết quả cua phải](../experiments/outputs/lane_demo/tracking_clean/duong_cong_sang_deu_10s/summary.csv)
+
+```powershell
+.\.venv\Scripts\python.exe experiments\lane_curvature\video_suite.py --compare --framewise --output-dir experiments/outputs/lane_demo/tracking_clean_replay
+```

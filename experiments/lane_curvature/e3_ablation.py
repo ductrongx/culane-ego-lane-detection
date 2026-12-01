@@ -22,7 +22,14 @@ def main():
     }
     if config.stripe_mix:
         variants = {name: variants[name] for name in ("P", "P_no_curves", "P_no_near_in_search")}
-        variants["P_no_stripes"] = replace(config, stripe_mix=0.)
+        variants["P_no_stripes"] = replace(config, stripe_mix=0., direction_weight=0.)
+    if config.direction_weight:
+        variants["P_no_direction"] = replace(config, direction_weight=0.)
+    if config.far_join:
+        variants["P_no_far"] = replace(config, far_join=0)
+        for name in ("P_no_curves", "P_no_stripes"):
+            if name in variants:
+                variants[name] = replace(variants[name], far_join=0)
     rows = []
     for sample in samples:
         observed = observe(sample.read_image())

@@ -130,11 +130,14 @@ class HaoLaneDetectorV0:
         for row in np.flatnonzero(SEARCH_ROWS)[::-1]:
             peaks = row_peaks(ridge[row])
             alive = [s for s in strands if s.rows[-1] - row <= self.max_gap]
-            pairs = sorted((abs(s.predict_x(row, vx, vy) - x), i, j)
-                           for i, s in enumerate(alive) for j, x in enumerate(peaks))
+            predictions = np.asarray([s.predict_x(row, vx, vy) for s in alive] if peaks.size else [])
+            distances = np.abs(predictions[:, None] - peaks)
+            # Keep the original (distance, strand, peak) ordering for the greedy links.
+            eligible = np.argwhere(~(distances > self.link_tol))
+            pairs = sorted((distances[i, j], i, j) for i, j in eligible)
             used_strand, used_peak = set(), set()
-            for distance, i, j in pairs:
-                if distance > self.link_tol or i in used_strand or j in used_peak:
+            for _, i, j in pairs:
+                if i in used_strand or j in used_peak:
                     continue
                 alive[i].add(row, peaks[j], weight_of(ridge[row, peaks[j]]))
                 used_strand.add(i)

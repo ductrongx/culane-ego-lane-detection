@@ -24,7 +24,9 @@ Bản ZIP kèm ảnh và clip mô phỏng để thử ngoại tuyến. Trong rep
 .\.venv\Scripts\python.exe scripts\run_lane_demo.py --video samples/cua_cong_mo_phong.mp4 --tracking
 ```
 
-Để demo ảnh thực, có thể mở clip của Udacity trực tiếp trong app. Hai đoạn kiểm tra trong dự án dùng giây 1–11 của clip bóng cầu và giây 2–12 của clip cua gắt. Clip mô phỏng và ba video demo được dùng để kiểm tra ứng dụng. Các bảng E1–E4 dùng CULane. [Clip bóng cầu của Udacity](https://github.com/udacity/CarND-Advanced-Lane-Lines/blob/master/challenge_video.mp4) · [Clip cua gắt của Udacity](https://github.com/udacity/CarND-Advanced-Lane-Lines/blob/master/harder_challenge_video.mp4)
+Để demo ảnh thực, có thể mở clip của Udacity trực tiếp trong app. Các đoạn kiểm tra dùng giây 1–11 của clip bóng cầu, giây 2–12 của clip cua gắt và giây 35–45 của cùng clip cho tình huống cua tay áo ngược sáng. Các bảng E1–E4 dùng CULane. [Clip bóng cầu của Udacity](https://github.com/udacity/CarND-Advanced-Lane-Lines/blob/master/challenge_video.mp4) · [Clip cua gắt của Udacity](https://github.com/udacity/CarND-Advanced-Lane-Lines/blob/master/harder_challenge_video.mp4)
+
+Dùng `scripts/render_lane_demo.py` để xử lý toàn bộ khung rồi phát kết quả ở FPS gốc. [Lệnh kết xuất video](docs/lane_demo.md#kết-xuất-video-trước-khi-demo)
 
 ## Chuẩn bị dữ liệu đánh giá
 
@@ -44,8 +46,8 @@ Chạy lệnh ở thư mục gốc. Tệp E2 đầu vào cho phép tái lập ng
 
 ```powershell
 $base = 'experiments/outputs/lane_curvature'
-$results = "$base/final"
-.\.venv\Scripts\python.exe experiments\lane_curvature\e2_stripes.py --params "$base/e2/selected_params.json" --output-dir "$results/e2"
+$results = "$base/far_endpoint"
+.\.venv\Scripts\python.exe experiments\lane_curvature\e2_far_curve.py --params "$base/direction_candidate/e2/selected_params.json" --output-dir "$results/e2"
 $lock = "$results/e2/selected_params.json"
 .\.venv\Scripts\python.exe experiments\lane_curvature\e1_diagnostic.py --params $lock --output-dir "$results/e1"
 .\.venv\Scripts\python.exe experiments\lane_curvature\e3_ablation.py --params $lock --output-dir "$results/e3"
@@ -55,13 +57,13 @@ $lock = "$results/e2/selected_params.json"
 | Thí nghiệm | Kết quả để kiểm tra |
 | --- | --- |
 | E1 | `summary.csv`, ba ảnh lỗi trong `failure_cases.png`, đối chứng khi cấp điểm nhãn và kết quả ghép mức tín hiệu vạch |
-| E2 | `ranking.csv`, `selected_params.json`, ảnh trung gian và khảo sát tham số trong `pipeline_stages.png` |
+| E2 | `ranking.csv`, `selected_params.json` và điểm theo độ cong trong `controlled_summary.csv` |
 | E3 | `summary.csv`, `ablation.png`, `delta_from_p_pp.csv` |
 | E4 | `controlled_summary.csv`, `real_summary.csv`, `breakpoint.json` và đồ thị `curvature_sweep.png` |
 
 Acc@5 là tỷ lệ điểm dự đoán có sai lệch ngang tối đa 5 px trên 44 điểm mỗi ảnh. Lỗi đầu mút là sai số lớn nhất trên bốn đầu mút, chặn tại 50 px và lấy trung bình theo ảnh. Các ảnh trung gian CULane được tái tạo bằng script sau khi chuẩn bị dữ liệu.
 
-Trên 400 ảnh EVAL, Acc@5 của P là **59,16%** ở gần thẳng, **63,74%** ở cong nhẹ và **52,03%** ở cong rõ. Ở mức biến dạng +20 px, P bản nộp đạt **64,97%** và lỗi đầu mút **26,69 px**, so với **57,35%** và **34,30 px** của P trước. Điểm gãy của P trong phép quét vẫn là +8 px theo ngưỡng 75% ở hai mức liên tiếp. [Chi tiết phương pháp và các giới hạn](docs/lane_curvature_proposed.md)
+Trên 400 ảnh EVAL, Acc@5 của P là **63,31%** ở gần thẳng, **64,25%** ở cong nhẹ và **53,06%** ở cong rõ. Trên 17 clip E4, điểm gãy là **+12 px** theo ngưỡng 75% ở hai mức liên tiếp. Ở mức +20 px, P đạt **63,37%** và B1 đạt **71,26%**. Trên clip cua phải ánh sáng đều, hiệu chỉnh cục bộ giảm sai số đầu xa **9,56 → 0,85 px** ở bốn điểm đánh dấu trong giây 4–8. [Chi tiết phương pháp và giới hạn](docs/lane_curvature_proposed.md)
 
 ## Trình tự demo
 

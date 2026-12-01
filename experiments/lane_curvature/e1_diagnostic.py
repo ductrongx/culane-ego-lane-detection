@@ -35,6 +35,8 @@ def main():
                               selected_model=chosen.model if method == "P" else "",
                               pair_verified=method == "P" and chosen.pair_verified,
                               stripe_verified=method == "P" and chosen.stripe_verified,
+                              direction_verified=method == "P" and chosen.direction_verified,
+                              far_corrected=method == "P" and chosen.far_corrected,
                               bend_px=chosen.bend if method == "P" else np.nan))
     frame, _ = save_stratified(rows, args.output_dir)
     controls = pd.DataFrame(controls).set_index("source")

@@ -8,7 +8,7 @@ from time import monotonic
 import cv2
 import numpy as np
 
-from .plugins import Comparison, Detector, load
+from .plugins import Comparison, Detector, compare_frame, load
 
 
 @dataclass(frozen=True)
@@ -82,21 +82,17 @@ class MediaJob:
                 self.finished = True
                 self.error = error
 
-    def _publish(self, detector: Detector, frame, number=0, total=0, at=0.0):
+    def _publish(self, detector: Detector, frame, number=0, total=0, at=0.0, *, display_at=None):
         started = monotonic()
         supports_tracking = self.mode == "video" and detector.compare_video is not None
         tracking_enabled = supports_tracking and self.tracking
         compare = detector.compare_video if tracking_enabled else detector.compare
-        result = compare(frame)
-        if not isinstance(result, Comparison):
-            raise TypeError("compare(frame) phải trả về một Comparison.")
-        for output in (result.baseline, result.proposed):
-            if (not isinstance(output, np.ndarray) or output.dtype != np.uint8
-                    or output.ndim != 3 or output.shape[2] != 3 or not output.size):
-                raise ValueError("Ảnh kết quả của package phải là mảng BGR uint8 có 3 kênh.")
+        result = compare_frame(compare, frame)
         label = (detector.video_proposed_label if tracking_enabled else None) or detector.proposed_label
         preview = Preview(result, (detector.baseline_label, label), number,
                           total, at, (monotonic() - started) * 1000, supports_tracking, tracking_enabled)
+        if display_at is not None and self._wait_for_frame(display_at) is None:
+            return
         with self.condition:
             if not self.cancelled:
                 self.preview = preview
@@ -127,13 +123,14 @@ class MediaJob:
             interval = 1 / limit if limit is not None and limit < fps else 0.
             self.started_at = monotonic()
             index = 0
-            position = 0.
-            while (elapsed := self._wait_for_frame(position)) is not None:
-                # A capped package samples the current source frame at each
-                # display interval. Other packages only skip when behind.
+            next_display = 0.
+            while (elapsed := self._wait_for_frame(0. if interval else index / fps)) is not None:
+                # Prepare the upcoming preview while the previous one is on
+                # screen. The FPS cap applies to publishing the result.
                 skip = 0
                 if index:
-                    behind = int(elapsed * fps) - index
+                    sample_at = max(elapsed, next_display) if interval else elapsed
+                    behind = int(sample_at * fps) - index
                     skip = max(0, behind) if interval else min(8, max(0, behind - 1))
                 if total:
                     skip = min(skip, max(0, total - index - 1))
@@ -146,10 +143,11 @@ class MediaJob:
                     if not index:
                         raise ValueError("Video không có khung hình giải mã được.")
                     break
-                self._publish(detector, frame, index + 1, total, index / fps)
+                source_time = index / fps
+                display_at = max(next_display, source_time) if interval else None
+                self._publish(detector, frame, index + 1, total, source_time, display_at=display_at)
                 index += 1
-                position = index / fps
                 if interval:
-                    position = max(position, monotonic() - self.started_at + interval)
+                    next_display = monotonic() - self.started_at + interval
         finally:
             capture.release()

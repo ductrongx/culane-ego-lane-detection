@@ -122,7 +122,9 @@ def measure(sample, image, truth, config, *, level=None):
         diagnostics["added_sagitta_px"] = level
     return [score(sample, name, pred, truth=truth, selected_model=chosen.model if name == "P" else "",
                   pair_verified=name == "P" and chosen.pair_verified,
-                  stripe_verified=name == "P" and chosen.stripe_verified, **diagnostics)
+                  stripe_verified=name == "P" and chosen.stripe_verified,
+                  direction_verified=name == "P" and chosen.direction_verified,
+                  far_corrected=name == "P" and chosen.far_corrected, **diagnostics)
             for name, pred in estimates.items()]
 
 

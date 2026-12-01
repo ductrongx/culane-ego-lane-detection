@@ -31,5 +31,5 @@ def create_detector():
             draw_lanes(image, ROWS, lanes, (162, 231, 77)),
         )
 
-    return Detector("B0 · Khớp đường thẳng", "P · Kiểm tra cặp biên theo tâm vạch", _compare,
+    return Detector("B0 · Khớp đường thẳng", "P · Hiệu chỉnh đầu xa", _compare,
                     compare_video=compare_video, video_proposed_label="P video · Bám vạch theo chuyển động")

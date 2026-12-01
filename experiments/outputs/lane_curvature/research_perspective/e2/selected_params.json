@@ -1,0 +1,31 @@
+{
+  "split": "dev",
+  "dev_images": 600,
+  "controlled_clips": 20,
+  "controlled_levels": [
+    0,
+    8,
+    12,
+    16
+  ],
+  "parameters": {
+    "bend_limit": 16,
+    "pair_weight": 0.24,
+    "bend_penalty": 0.18,
+    "near_weight": 0.12,
+    "wide_search": false,
+    "curve_limit": 24,
+    "curve_penalty": 0.015,
+    "curve_margin": 0.0,
+    "fan_weight": 0.12,
+    "paint_mix": 0.25
+  },
+  "guard_floors": {
+    "near_straight_acc5": 0.4757575757575757,
+    "mild_curve_acc5": 0.5088636363636363,
+    "clear_curve_acc5": 0.4717272727272728,
+    "clear_endpoint_px": 31.322486819050805,
+    "control_zero_acc5": 0.8195454545454545
+  },
+  "guard_satisfied": true
+}
