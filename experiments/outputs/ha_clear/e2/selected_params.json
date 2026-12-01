@@ -1,0 +1,48 @@
+{
+  "split": "dev",
+  "dev_images": 600,
+  "selected": "wp3_wr6_rk0.05",
+  "guard_satisfied": true,
+  "near_straight_floor": 69.76,
+  "baseline_acc5": {
+    "clear_curve": 59.0,
+    "mild_curve": 63.3,
+    "near_straight": 70.76
+  },
+  "selected_acc5": {
+    "near_straight": 71.97,
+    "mild_curve": 66.11,
+    "clear_curve": 64.19
+  },
+  "hood_calibration": {
+    "alpha": 0.95,
+    "beta": 0.0,
+    "dev_acc5_before": 66.78,
+    "dev_acc5_after": 67.6
+  },
+  "parameters": {
+    "iterations": 200,
+    "inlier_px": 3.0,
+    "band_near": 8.0,
+    "band_far": 20.0,
+    "h_default": 175.0,
+    "h_offsets": [
+      -20.0,
+      0.0,
+      20.0
+    ],
+    "k_max": 25.0,
+    "ridge_k": 0.05,
+    "ridge_slope": 20.0,
+    "min_points": 12,
+    "shared_k": true,
+    "hood_alpha": 0.95,
+    "hood_beta": 0.0,
+    "collect": "window",
+    "win_px": 3,
+    "win_rows": 6,
+    "win_min": 2,
+    "win_miss": 3,
+    "seed": 0
+  }
+}
