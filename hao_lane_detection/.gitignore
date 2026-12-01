@@ -1,0 +1,21 @@
+data/
+__pycache__/
+to_human/
+
+# results/: chỉ giữ bảng tóm tắt + hình mà báo cáo / notebook dùng; còn lại script tự tạo lại
+experiments/*/results/*
+!experiments/e1_oracle_guide/results/summary.csv
+!experiments/e1_oracle_guide/results/acc5_by_tier.png
+!experiments/e2_pipeline_v0/results/locked_params.json
+!experiments/e2_pipeline_v0/results/dev_grid.csv
+!experiments/e2_pipeline_v0/results/eval_summary.csv
+!experiments/e2_pipeline_v0/results/b0_duc_v0_oracle.png
+!experiments/e3_ablation_v0/results/acc5.csv
+!experiments/e3_ablation_v0/results/delta_ci.csv
+!experiments/e3_ablation_v0/results/ablation.png
+!experiments/v0_1_curvature/results/acc5.csv
+!experiments/v0_1_curvature/results/dev_confirm.csv
+!experiments/v0_1_curvature/results/delta_ci.csv
+!experiments/e4_breakpoint_v0_2/results/perspective_summary.csv
+!experiments/e4_breakpoint_v0_2/results/perspective_breakpoints.json
+!experiments/e4_breakpoint_v0_2/results/perspective_sweep.png
