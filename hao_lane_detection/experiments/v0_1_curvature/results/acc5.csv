@@ -1,0 +1,14 @@
+variant,method,near_straight,mild_curve,clear_curve
++a_curve_link,B0,64.86,63.33,40.24
++a_curve_link,P,64.67,63.17,41.93
++a_curve_link,P_tan,64.76,63.14,43.75
++b_pair_terms,B0,63.98,65.62,43.95
++b_pair_terms,P,63.26,65.16,45.3
++b_pair_terms,P_tan,63.53,65.14,46.84
+duc,P,51.87,57.02,39.87
+v0,B0,64.4,65.07,42.75
+v0,P,63.72,64.78,44.43
+v0,P_tan,63.94,64.75,45.75
+v0.1,B0,64.6,65.46,42.36
+v0.1,P,64.42,65.31,44.09
+v0.1,P_tan,64.5,65.28,46.17
