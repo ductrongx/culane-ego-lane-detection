@@ -21,7 +21,9 @@ WORKERS = 24
 class RangeFile(RawIOBase):
     def __init__(self):
         super().__init__()
-        with urlopen(Request(DOWNLOAD, headers={"Range": "bytes=-65536"}), timeout=30) as response:
+        # Kaggle answers 404 to the default Python-urllib User-Agent.
+        headers = {"Range": "bytes=-65536", "User-Agent": "CULane academic dataset downloader"}
+        with urlopen(Request(DOWNLOAD, headers=headers), timeout=30) as response:
             extent = response.headers.get("Content-Range", "")
             if response.status != 206 or not extent.startswith("bytes "):
                 raise OSError("Kaggle did not provide a seekable CULane ZIP.")
