@@ -3,6 +3,7 @@
 > [!quote]
 > - Tìm ***hai biên làn*** của xe đang chạy trên ảnh dashcam, thách thức C = ***độ cong*** (hướng của Đức, `src/lane_curvature`)
 > - Pipeline của Hạo ***v0.2*** = giữ bước tìm vạch + bước khớp đường của Đức, thay phần giữa bằng ***nối sợi + chọn cặp***, thêm ***tiếp tuyến*** cho vùng sát nắp xe
+> - ***Chế độ video*** (v0.3 -> v0.5): cộng dồn bằng chứng qua khung, nhớ cặp của khung trước, nhìn tới sát nắp xe để đường ***cong theo khúc cua*** -> chỉ đo được ***độ ổn định*** (video không nhãn)
 > - Sắp theo cấu trúc báo cáo trong `docs/Computer_Vision 32.pdf` (hướng dẫn bài tập lớn)
 
 # Đặt vấn đề
@@ -29,6 +30,14 @@
 - Nhãn: tọa độ `.lines.txt` của CULane, chọn hai biên gần tâm ảnh -> script `scripts/06_prepare_culane.py` của Đức
 - Giấy phép: CULane ***phi thương mại, cấm phân phối lại*** -> ảnh không lên git, chỉ có script tải
 - Ảnh mẫu mỗi tầng: notebook, mục ***Dữ liệu và phân tầng***
+## Video (chế độ video, không nhãn)
+| Video | Nguồn | Cảnh | Khung | `bottom_y` |
+|---|---|---|---|---|
+| `day1`, `day2_overpass`, `night_rain` | comma2k19 [10] (MIT) | cao tốc 280 California; ngày / cầu vượt / đêm mưa | 3 × 1200, 20 fps, 1164×874 | 265 |
+| `project`, `challenge`, `harder_challenge` | video thử có trong repo nhóm [11] | cao tốc / cao tốc mặt đường 2 màu / đèo cua gắt, bóng cây, lóa | 1260 / 485 / 1199, 25–30 fps, 1280×720 | 325 |
+- Mọi khung thu về 640×360 như CULane; `bottom_y` = hàng cuối ngay trên nắp xe, ***đặt tay theo camera*** trước khi chạy
+- comma2k19: chỉ tải 3 đoạn 1 phút (đọc từng file trong ZIP bằng HTTP Range), không tải cả bộ ~100 GB
+- Video ***không*** lên git (`data/` bị bỏ qua)
 
 # Công trình liên quan
 | Bài | Pipeline | Lấy gì | Làm khác |
@@ -95,6 +104,27 @@ Baseline Đức trên EVAL (Acc@5):
 - **③ chọn cặp:** thử mọi cặp trái / phải, lấy điểm cao nhất; không có cặp hợp lệ -> dùng lại `observe` của Đức
 - **④ khớp:** B0 / B1 / P của Đức (IRLS Huber 3 px; P chọn thẳng / cong bằng bỏ một dải hàng) -> vùng y > 270 thay bằng ***tiếp tuyến***
 - Code: `hao_pipeline.py` (v0.2 = `HaoLaneDetectorV01(curve_link=False, term_weights=(1, 1, 0))` + `tangent_extension`)
+## Chế độ video (v0.3 -> v0.5)
+```
+khung t -> ① ridge (+ cộng dồn) -> ② nối sợi -> ③ chọn cặp (+ kỳ vọng từ khung t−1) -> ④ khớp từng biên -> đường
+```
+- **v0.3 – cộng dồn ridge** (`accumulate_ridge`): vạch giữ vị trí ngang qua khung, đoạn đứt trôi dọc -> nối lại
+> [!note] Cộng dồn có suy giảm
+> $$
+> \tilde R_t = \max\left(R_t,\ \lambda \tilde R_{t-1}\right), \quad \lambda = 0.9 \ (\text{nửa đời} \approx 0.33\ \text{s ở 20 fps})
+> $$
+- **v0.4 – nhớ cặp khung trước** (`HaoLaneTrackerV04`): thêm vào điểm cặp
+> [!note] Kỳ vọng theo thời gian
+> $$
+> \text{score} = S_L + S_R - \alpha\left(z_w^2 + z_m^2\right) - \alpha \sum_{s \in \{L, R\}} \left(\frac{x_s - x_s^{t-1}}{\sigma_t}\right)^2, \quad \sigma_t = 10\ \text{px}
+> $$
+	- ***cổng*** ±30 px quanh vị trí khung trước (như cổng ±5 px ở ②, nhưng theo thời gian); không còn cặp -> ***giữ*** đường cũ ≤ 10 khung -> quá hạn: bỏ kỳ vọng, chọn lại tự do
+- **v0.5 – lưới hàng theo camera** (`video_rows`, `ridge_on_rows`, `fit_boundary`):
+	- ①② chạy trên y = 215, 220, …, `bottom_y` (Udacity 325 -> 23 hàng thay vì 12); `ridge_on_rows` = đúng công thức `ridge_response` của Đức, bỏ chặn y > 270
+	- ④ khớp ***từng biên***: IRLS Huber 3 px (`robust_fit` của Đức); ***thẳng hay parabol*** chọn bằng kiểm chứng chéo trên điểm của sợi (bỏ lần lượt 1 trong 4 dải hàng); parabol nếu sai số dải bị bỏ nhỏ hơn thẳng ≥ 0,5 px
+	- ngoài khoảng hàng sợi phủ -> ***tiếp tuyến*** tại đầu mút (cả trên lẫn dưới)
+- Lưới mặc định = lưới Đức -> v0.2 cho CULane ***không đổi*** (chạy lại sau refactor ra đúng 63,53 / 65,14 / 46,84)
+- Code: `hao_pipeline.py`; chạy video: `experiments/e5_video_temporal/hao_run_e5.py`
 
 # Kiến thức CV
 | Bước | Kiến thức | Chương | Lab đã làm |
@@ -109,6 +139,9 @@ Baseline Đức trên EVAL (Acc@5):
 | khớp thẳng / parabol | ***khớp mô hình bền*** (Huber, họ RANSAC) | Ch.3 | – |
 | điểm cặp | ***năng lượng*** = bằng chứng ảnh + ràng buộc hình dạng, như ***snake*** | Ch.4 | – |
 | tiếp tuyến | xấp xỉ bậc 1 (đạo hàm) | – | – |
+| cộng dồn ridge (video) | lọc ***max*** theo thời gian (giãn nở hình thái 1D trên trục t) có suy giảm | Ch.2 | – |
+| nhớ cặp khung trước (video) | ***theo vết***: cổng + phạt lệch dự đoán (như ② nhưng theo thời gian) | Ch.4 | – |
+| chọn thẳng / parabol (video) | ***kiểm chứng chéo*** trên điểm, khớp bền Huber | Ch.3 | – |
 ## Mức lấy ý từng bước
 - ***Lấy nguyên*** = dùng y code / công thức; ***Lấy ý*** = mượn ý tưởng, cài đặt khác; ***Mới*** = Hạo tự đặt
 
@@ -185,6 +218,33 @@ Baseline Đức trên EVAL (Acc@5):
 - từ ***s ≈ 12***: v0.2 tụt ***dưới*** Đức
 ![E4](experiments/e4_breakpoint_v0_2/results/perspective_sweep.png)
 
+## E5–E7 chế độ video (không nhãn, EXPLORATORY)
+- Thước đo ***độ ổn định*** (không cần nhãn): % khung mất đường; số lần ***nhảy*** (x ở y = 270 đổi > 20 px giữa hai khung); % biên parabol; ***độ vồng*** = max |x − dây cung| trên khoảng vẽ
+- Các bản chạy ***song song trên cùng khung***; tham số chọn trước, không dò; kế hoạch + dự đoán từng thí nghiệm: `experiments/EXPERIMENTS.md`
+
+| Video | % mất đường v0.2 -> v0.3 -> v0.4 -> v0.5 | nhảy > 20 px v0.2 -> v0.3 -> v0.4 -> v0.5 |
+|---|---|---|
+| day1 | 86,3 -> 0,7 -> 0,6 -> ***0,3*** | 17 -> 2 -> 0 -> ***0*** |
+| day2_overpass | 62,2 -> 7,3 -> 6,6 -> ***1,3*** | 39 -> 32 -> 8 -> 13 |
+| night_rain | 47,8 -> 0,1 -> 0,2 -> ***0,1*** | 31 -> 23 -> 10 -> ***10*** |
+| project | 6,5 -> 1,1 -> 1,0 -> ***0,0*** | 184 -> 23 -> 5 -> ***0*** |
+| challenge | 12,8 -> 6,4 -> 3,5 -> ***0,0*** | 170 -> 36 -> 1 -> ***0*** |
+| harder_challenge | 9,9 -> 3,1 -> 6,2 -> ***0,0*** | 589 -> 605 -> 93 -> ***72*** |
+- **E5 (v0.3):** camera comma2k19 trên bê tông sáng -> ridge 2–8 < ngưỡng 6, vạch đứt cắt 1–2 trong 12 hàng -> sợi < 3 điểm -> v0.2 ***mất đường 48–86%*** khung; cộng dồn ridge đưa về 0,1–7,3%
+- **E6 (v0.4):** harder_challenge đủ bằng chứng nhưng ***mỗi khung chọn cặp khác*** -> nhớ cặp khung trước giảm nhảy 605 -> 93 (−85%)
+- **E7 (v0.5):** v0.4 chọn ***đường thẳng 95%*** khung trên harder_challenge – vùng tìm chỉ y 215–270 trong khi camera Udacity thấy vạch tới y ≈ 330, y > 270 bị tiếp tuyến ép thẳng
+
+| E7 | % biên parabol v0.4 -> v0.5 | độ vồng trung vị / P95 (px) v0.5 |
+|---|---|---|
+| harder_challenge | 4,9 -> ***49,7*** | 12,1 / 38,7 |
+| project | – -> 34,2 | 3,4 / 11,7 |
+| challenge | – -> 24,5 | 0,0 / 14,1 |
+| comma2k19 (3 video) | – -> 3,3–9,2 | 0,0 / 1,4–4,2 |
+- Đường cong ***nhiều hơn ở video nhiều cua***, vẫn thẳng trên cao tốc thẳng; nhảy ***giảm*** ở 4/6 video (dự đoán ngược lại)
+![why_straight](experiments/e5_video_temporal/results/e7_why_straight.png)
+![e7](experiments/e5_video_temporal/results/e7_harder_v04_v05.jpg)
+- Ảnh trên: harder_challenge 8 s / 28 s / 40 s, trái v0.4, phải v0.5 – 8 s biên phải ***cong theo vạch trắng***; 28 s (lóa kính) ***vẫn vẽ*** dù không thấy đường; 40 s (cua gắt) ***vẫn sai*** – cặp đúng bị luật dấu độ dốc loại
+
 # Thảo luận
 - **Dự đoán đúng:** chọn cặp đưa gần thẳng về 62–66% (64,4); tiếp tuyến giúp trên ảnh thật và phép bẻ phối cảnh; điểm gãy s ≈ 3,5–5
 - **Dự đoán sai (giải thích được):**
@@ -199,11 +259,16 @@ Baseline Đức trên EVAL (Acc@5):
 - -> biên thật đổi chiều nghiêng, bị loại -> khớp với tụt dưới Đức từ 12–16, rơi về Đức 10% (s 16), 22% (s 20)
 - -> ***chưa kiểm chứng riêng*** (cần nới ràng buộc rồi đo lại)
 - **Còn yếu:** v0.2 hơn v0 ở cong rõ chỉ +2,4 [−1,5; 5,1] -> chưa có ý nghĩa (49 clip); kỳ vọng hình học học từ camera CULane -> đổi camera có thể gãy
+- **Video – xác nhận "đổi camera gãy":** v0.2 trên camera comma2k19 mất đường 48–86% khung; z_w trung vị ≈ 7 (bề rộng làn trong ảnh khác hẳn CULane)
+- **Video – ổn định ≠ đúng:** mọi số E5–E7 là ***độ ổn định***; độ đúng chỉ xem bằng mắt vài khung -> cần video có nhãn (TuSimple: 20 khung liên tiếp, nhãn ở khung cuối)
+- **Video – còn hỏng:** cua gắt (luật dấu $m_L < 0 < m_R$ – cùng cơ chế giới hạn trên của E4, nay ***thấy trên video thật***); lóa kính vẫn vẽ đường (chưa có "không chắc"); parabol trái có lúc cắt biên phải ở xa
+- **Video – tốc độ:** ② nối sợi chiếm 66–69% thời gian; v0.4 ~64 ms/khung (project), ~170–270 ms (harder) -> chưa thời gian thực; lọc dấu độ dốc trước khi ghép cặp: kết quả ***y hệt*** (400/400 ảnh, 300/300 khung), bước ③ nhanh 1,4×
 
 # Kết luận
 - Lỗi lớn nhất của baseline ***không phải*** mô hình cong mà là ***chọn nhầm vạch***; lỗi do độ cong nằm ở ***vùng kéo dài sát xe***
 - v0.2 thắng Đức có ý nghĩa ở ***cả ba tầng***, gãy ở s ≈ 3,5, giới hạn trên s ≈ 12–14
-- Hướng mở: nới ràng buộc dấu; structure tensor (lab Harris) lọc điểm sai hướng; thử OpenLane (camera khác)
+- Chế độ video: cộng dồn ridge + nhớ cặp khung trước + nhìn tới sát nắp xe -> mất đường gần 0, nhảy giảm mạnh, đường ***cong theo cua*** (parabol 4,9% -> 49,7% trên đèo) – mới đo ***ổn định***, chưa đo ***đúng***
+- Hướng mở: ***nới ràng buộc dấu*** (sửa cua gắt, kiểm được trên CULane cong rõ + E4); structure tensor (lab Harris) lọc điểm sai hướng; thử OpenLane (camera khác); video có nhãn (TuSimple)
 
 # Liêm chính khoa học
 - Bài báo: chỉ trích dẫn bài ***đã mở đọc toàn văn***; số liệu bài báo ghi rõ bảng / hình trong `literature/survey.md`
@@ -215,6 +280,9 @@ Baseline Đức trên EVAL (Acc@5):
 	- cơ chế ràng buộc dấu = suy ra ***sau*** khi thấy số E4
 - Protocol viết trước khi chạy nhưng ***chưa*** khoá bằng commit riêng -> thời điểm chỉ có trong lịch sử làm việc
 - Hệ số $y_h$, bề rộng, tâm: học từ nhãn ***DEV***, không đụng EVAL
+- Video (E5–E7): ***EXPLORATORY*** – đã xem chẩn đoán trên chính các video trước khi thiết kế cách sửa; tham số ($\lambda$, $\sigma_t$, cổng, N, `bottom_y`, 4 dải, 0,5 px) ***chọn trước, không dò***
+	- comma2k19 `bottom_y` = 265 theo kế hoạch; xem hình thì nắp xe ở y ≈ 280 -> để nguyên, không chỉnh sau khi xem
+	- 3 video Udacity lấy từ repo nhóm [11]; ***chưa tự kiểm*** nguồn gốc gốc của video
 
 # Chạy lại
 ```shell
@@ -227,6 +295,15 @@ Baseline Đức trên EVAL (Acc@5):
 .venv/bin/python -I hao_lane_detection/experiments/e4_breakpoint_v0_2/hao_run_e4.py       # phép bẻ Đức + phối cảnh
 ```
 - `hao_run_v0.py` dò 24 cấu hình trên DEV -> ~9 phút; các script khác vài phút
+```shell
+# chế độ video: video vào hao_lane_detection/data/comma2k19_highway/ và data/udacity/
+.venv/bin/python -I hao_lane_detection/experiments/e5_video_temporal/hao_run_e5.py --variants v0.2,v0.3        # E5 comma2k19
+.venv/bin/python -I hao_lane_detection/experiments/e5_video_temporal/hao_run_e5.py --tag e7_comma --variants v0.4,v0.5 --bottom-y 265
+U=hao_lane_detection/data/udacity
+.venv/bin/python -I hao_lane_detection/experiments/e5_video_temporal/hao_run_e5.py --tag e7_udacity --variants v0.4,v0.5 --bottom-y 325 \
+  --video project=$U/project_video.mp4 --video challenge=$U/challenge_video.mp4 --video harder_challenge=$U/harder_challenge_video.mp4
+```
+- Mỗi lượt video ~5–15 phút; video so sánh ghi vào `to_human/e5/<tag>/` (không lên git)
 - Ảnh CULane, CSV từng ảnh ***không*** lên git -> chạy script để tạo lại
 
 # Tài liệu tham khảo
@@ -240,3 +317,6 @@ Baseline Đức trên EVAL (Acc@5):
 - [8] Trang bộ dữ liệu CULane. [Online]. Available: https://xingangpan.github.io/projects/CULane.html
 	- bài gốc "Spatial As Deep: Spatial CNN for Traffic Scene Understanding", AAAI 2018 -> ***lấy theo `data_2/README.md` của Đức, mình chưa tự mở***
 - [9] Đức, `src/lane_curvature`, `docs/lane_curvature_baselines.md`, `docs/lane_curvature_proposed.md` (repo nhóm)
+- [10] comma.ai, "comma2k19," GitHub repository (MIT). [Online]. Available: https://github.com/commaai/comma2k19 ; bản Hugging Face: https://huggingface.co/datasets/commaai/comma2k19
+	- bài gốc H. Schafer, E. Santana, A. Haden, R. Biasini, "A Commute in Data: The comma2k19 Dataset," arXiv:1812.05752 -> ***mình chưa mở toàn văn***, chỉ đọc README
+- [11] Video thử `project_video.mp4`, `challenge_video.mp4`, `harder_challenge_video.mp4` – commit `40ad922` ("add test video") trên `main` của repo nhóm

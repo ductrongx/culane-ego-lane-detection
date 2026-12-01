@@ -541,3 +541,197 @@
 - Tiếp tuyến (c) là thành phần xử lý độ cong ***chịu lực***: luôn dương, lớn nhất +4,9 ở s = 8, +10,6 điểm ở vùng sát xe
 - Giới hạn trên của v0.2: ***s ≈ 12–14*** – ràng buộc dấu độ dốc trong bước chọn cặp bắt đầu loại nhầm biên thật
 - Phép bẻ của Đức ***không nên*** dùng cho E4: cong đều cả vùng sát xe, cho kết luận ngược với ảnh thật về tiếp tuyến
+
+# E5 Video cao tốc: cộng dồn ridge theo thời gian
+> [!quote]
+> - Câu hỏi: v0.2 trên ***video*** (camera khác CULane) đường hiện / mất liên tục -> cộng dồn bằng chứng qua các khung có làm ổn định không?
+> - Viết ***trước khi chạy*** (01/12/2026); chẩn đoán v0.2 đã chạy trước đó (`to_human/video_diag_highway/`)
+
+## Kế hoạch (viết trước khi chạy)
+### Dữ liệu
+- comma2k19 (MIT), cao tốc 280 California, 1164×874, 20 fps, mỗi đoạn 60 s, ***không có nhãn làn***
+  - `day1` = 2018-07-30--13-03-07/18, `day2_overpass` = 2018-08-03--10-35-16/13 (có cầu vượt -> bóng), `night_rain` = 2018-07-27--06-03-57/10
+- Đã xem chẩn đoán v0.2 trên chính 3 video này -> kết quả là ***EXPLORATORY***, không có tập kiểm riêng
+
+### Chẩn đoán đã có (v0.2)
+- % khung mất đường: 86 / 62 / 48; số sợi TB mỗi khung 0,9 / 0,9 / 1,5 (CULane: 13)
+- Nguyên nhân: vạch mờ trên bê tông -> ridge mỗi hàng 2–8 < ngưỡng 6; vạch đứt dài cắt 1–2 trong 12 hàng -> sợi < 3 điểm bị bỏ
+
+### Thay đổi (v0.3 = v0.2 + một bước)
+- Trước ②: $\tilde R_t = \max(R_t,\ \lambda \tilde R_{t-1})$, $\lambda = 0.9$ (nửa đời ≈ 6,6 khung ≈ 0,33 s ở 20 fps)
+  - Lý do: vạch giữ vị trí ngang qua khung, đoạn đứt trôi dọc -> lấy max có suy giảm nối các đoạn lại
+  - $\lambda$ chọn ***trước***, không dò trên 3 video này; $\lambda = 0$ chính là v0.2
+- ②③④ giữ nguyên; rơi về Đức giữ nguyên (`observe` của Đức dùng ridge của khung hiện tại)
+
+### Thước đo (không cần nhãn)
+- % khung mất đường (một trong hai biên NaN)
+- số lần đổi trạng thái hiện ↔ mất
+- số lần nhảy: x ở y = 270 đổi > 20 px giữa hai khung liên tiếp
+- % khung rơi về Đức; số sợi TB mỗi khung
+
+### Dự đoán
+- Số sợi TB tăng rõ (≥ 2 trên cả 3 video), % rơi về Đức và % mất đường ***giảm ≥ 20 điểm*** ở `day1`, `day2_overpass`
+- Số lần hiện ↔ mất giảm ≥ 50%
+- Số lần nhảy > 20 px có thể ***tăng nhẹ*** (vệt cũ còn lại khi xe đổi làn, đèn / xe cũng bị cộng dồn)
+- `night_rain` cải thiện ít hơn (giọt mưa, đèn xe cũng được giữ lại)
+- ***Bác bỏ*** nếu % mất đường giảm < 10 điểm ở cả hai video ban ngày
+
+### Giới hạn biết trước
+- Không đo được ***độ đúng*** (không nhãn); chỉ đo ***độ ổn định***
+- Không kiểm được trên CULane (các khung cách nhau 30 khung ≈ 1 s)
+
+## Kết quả
+> [!quote]
+> - E5 chạy 01/12/2026, 3 video × 1200 khung; ***EXPLORATORY*** (đã xem chẩn đoán v0.2 trên cùng video), λ = 0,9 không dò
+> - Code: `e5_video_temporal/hao_run_e5.py`; hàm `accumulate_ridge` trong `hao_pipeline.py`
+
+| Video | Biến thể | % mất đường | hiện ↔ mất | nhảy > 20 px | % rơi về Đức | sợi TB |
+|---|---|---|---|---|---|---|
+| day1 | v0.2 | 86,3 | 192 | 17 | 87,6 | 0,92 |
+| day1 | ***v0.3*** | ***0,7*** | ***9*** | 2 | 0,3 | 2,43 |
+| day2_overpass | v0.2 | 62,2 | 192 | 39 | 67,4 | 0,91 |
+| day2_overpass | ***v0.3*** | ***7,3*** | ***59*** | 32 | 4,8 | 3,21 |
+| night_rain | v0.2 | 47,8 | 507 | 31 | 40,4 | 1,53 |
+| night_rain | ***v0.3*** | ***0,1*** | ***1*** | 23 | 0,0 | 3,18 |
+- Ảnh ghép v0.2 | v0.3 ở 10 / 30 / 50 s: `to_human/e5/e5_*.jpg`; video: `to_human/e5/*.mp4`
+- Xem bằng mắt: v0.3 nằm ***cùng vị trí*** với các khung v0.2 bắt được (cùng làn), không bám vệt cũ hay đèn xe trong các khung đã xem
+
+### So với dự đoán
+| Dự đoán | Thực tế | |
+|---|---|---|
+| sợi TB ≥ 2 cả 3 video | 2,43 / 3,21 / 3,18 | ***đúng*** |
+| % mất đường giảm ≥ 20 điểm ở 2 video ngày | −85,6 / −54,9 | ***đúng*** (lớn hơn nhiều) |
+| hiện ↔ mất giảm ≥ 50% | −95% / −69% / −99,8% | ***đúng*** |
+| nhảy > 20 px có thể tăng nhẹ | ***giảm*** 17→2, 39→32, 31→23 | ***sai*** (hướng tốt) |
+| night_rain cải thiện ít hơn | cải thiện ***nhiều nhất*** về mất đường | ***sai*** |
+| Bác bỏ nếu giảm < 10 điểm | không bị bác bỏ | – |
+
+### Còn lại
+- day2_overpass vẫn 7,3% mất đường, 32 lần nhảy: tập trung ~12–17 s và ~50–60 s (đổi làn ở ~55 s: hai biên trượt sang trái) -> chưa phân tích từng khung
+- Chưa đo ***độ đúng*** (không nhãn); "ổn định" ≠ "đúng"
+- Chưa thử λ khác; chưa kiểm xe đổi làn có để lại vệt cũ hay không (cần xem kỹ đoạn 54–58 s)
+
+### Mở rộng: 3 video Udacity (EXPLORATORY, không có kế hoạch viết trước)
+- `project_video` (cao tốc, 25 fps), `challenge_video` (cao tốc, mặt đường hai màu, 29,97 fps), `harder_challenge_video` (đèo, cua gắt, bóng cây, lóa, 25 fps); 1280×720; λ = 0,9 giữ nguyên (không đổi theo fps)
+- Chạy: `hao_run_e5.py --tag udacity --video ...`; kết quả `results/udacity/`, video `to_human/e5/udacity/`
+
+| Video | Biến thể | % mất đường | hiện ↔ mất | nhảy > 20 px | % rơi về Đức | sợi TB |
+|---|---|---|---|---|---|---|
+| project | v0.2 | 6,5 | 148 | 184 | 0,0 | 10,0 |
+| project | ***v0.3*** | ***1,1*** | ***14*** | ***23*** | 0,0 | 24,0 |
+| challenge | v0.2 | 12,8 | 92 | 170 | 1,9 | 10,2 |
+| challenge | ***v0.3*** | ***6,4*** | ***35*** | ***36*** | 0,0 | 31,8 |
+| harder_challenge | v0.2 | 9,9 | 154 | 589 | 6,0 | 24,3 |
+| harder_challenge | v0.3 | 3,1 | 56 | ***605*** | 0,2 | 63,7 |
+- Cao tốc (project, challenge): nhảy giảm 5–8 lần, mất đường giảm 2–6 lần
+- harder_challenge: mất đường giảm nhưng ***nhảy không giảm*** (589 -> 605) -> lỗi ở đây là ***chọn cặp khác nhau mỗi khung*** (cua gắt, bóng cây, lóa kính), không phải thiếu bằng chứng; cộng dồn ridge còn làm số sợi tăng 24 -> 64 (nhiều ứng viên nhiễu hơn)
+- Xem bằng mắt (`to_human/e5/udacity/u_*.jpg`): đoạn lóa kính 24 s cả hai bản vẽ đường dù không thấy mặt đường; cua gắt 40 s cả hai lệch
+
+# E6 Kỳ vọng theo thời gian cho bước chọn cặp (v0.4)
+## Kế hoạch (viết trước khi chạy, 01/12/2026)
+- Vấn đề (E5, harder_challenge): đủ bằng chứng (rơi về Đức 0,2%) nhưng ***mỗi khung chọn cặp khác*** -> nhảy 605 lần
+- v0.4 = v0.3 + hai thay đổi ở ③:
+  1. ***Phạt lệch khỏi khung trước***: $\text{score} = \text{score}_{v0.3} - \alpha k_t \sum_{s \in \{L,R\}} \left(\frac{x_s - x_s^{\text{trước}}}{\sigma_t}\right)^2$, $x$ = vị trí đường thẳng khớp sợi ở y = 270
+  2. ***Cổng***: cặp có $|x_s - x_s^{\text{trước}}| > g$ bị loại (giống cổng ±5 px ở ②); không còn cặp -> ***giữ đường khung trước*** tối đa $N$ khung, quá $N$ -> bỏ kỳ vọng, chọn lại tự do (như v0.3)
+- Tham số chọn ***trước***, không dò: $k_t = 1$, $\sigma_t = 10$ px (nửa ngưỡng nhảy), $g = 30$ px (3σ), $N = 10$ khung (0,33–0,5 s)
+- Chạy v0.3 vs v0.4 trên 6 video (3 comma2k19 + 3 Udacity), cùng thước đo E5
+
+### Dự đoán
+- harder_challenge: nhảy > 20 px giảm ≥ 40% (605 -> ≤ 360)
+- project, challenge, day1, night_rain: nhảy không tăng; % mất đường thay đổi ≤ 2 điểm
+- Rủi ro: ***kẹt sai*** (khung đầu chọn nhầm -> cổng giữ nhầm); đổi làn (day2_overpass ~55 s) -> giữ N khung rồi chọn lại, có thể 1 cú nhảy lớn
+- ***Bác bỏ*** nếu harder_challenge giảm < 20%
+
+## Kết quả
+> [!quote]
+> - E6 chạy 01–02/12/2026; v0.3 vs v0.4 cùng khung; ***EXPLORATORY*** (cùng 6 video đã xem ở E5), tham số không dò
+> - Kết quả: `e5_video_temporal/results/e6_comma/`, `results/e6_udacity/`; video `to_human/e5/e6_*/`
+
+| Video | v0.3 nhảy > 20 px | ***v0.4*** nhảy | v0.3 % mất | v0.4 % mất | v0.3 hiện↔mất | v0.4 hiện↔mất |
+|---|---|---|---|---|---|---|
+| day1 | 2 | ***0*** | 0,7 | 0,6 | 9 | 7 |
+| day2_overpass | 32 | ***8*** | 7,3 | 6,6 | 59 | 39 |
+| night_rain | 23 | ***10*** | 0,1 | 0,2 | 1 | 3 |
+| project | 23 | ***5*** | 1,1 | 1,0 | 14 | 14 |
+| challenge | 36 | ***1*** | 6,4 | 3,5 | 35 | 11 |
+| harder_challenge | 605 | ***93*** | 3,1 | ***6,2*** | 56 | ***100*** |
+
+### So với dự đoán
+| Dự đoán | Thực tế | |
+|---|---|---|
+| harder_challenge nhảy giảm ≥ 40% | −85% (605 -> 93) | ***đúng*** |
+| 5 video còn lại: nhảy không tăng | giảm ở cả 5 (−56% đến −97%) | ***đúng*** |
+| % mất đường đổi ≤ 2 điểm | 5 video đúng; harder_challenge ***+3,1*** (3,1 -> 6,2), hiện↔mất 56 -> 100 | ***sai một phần*** |
+| Bác bỏ nếu harder giảm < 20% | không bác bỏ | – |
+
+### Xem bằng mắt (`to_human/e5/e6_harder.jpg`, `e6_lanechange.jpg`)
+- harder 8 s: v0.4 bám vạch vàng; v0.3 bám vệt sai. 28 s (lóa kính): ***cả hai vẫn vẽ đường*** dù không thấy mặt đường. 40 s (cua gắt): ***cả hai lệch*** – v0.4 không sửa độ cong
+- day2 đổi làn 54–57 s: không thấy kẹt ở làn cũ; 57 s v0.4 mất biên phải (cổng loại hết cặp -> giữ hết N khung -> rơi về Đức)
+- Giải thích % mất đường tăng ở harder (giả thuyết, chưa kiểm): cổng ±30 px loại hết cặp ở cua gắt / bóng -> giữ 10 khung -> quá hạn rơi về Đức, Đức trả NaN
+
+### Tốc độ (cách 2: lọc dấu độ dốc trước khi ghép cặp, 02/12/2026)
+- `choose_pair` lọc sợi trái (m < 0) / phải (m > 0) trước -> kết quả ***y hệt*** bản cũ: 400/400 ảnh CULane EVAL, 300/300 khung harder_challenge (v0.4)
+- Bước chọn cặp nhanh 1,4×; tổng khung đổi ít vì ***nút cổ chai là ② nối sợi*** (66–69% thời gian v0.4)
+- ms/khung (200 khung đầu, máy rảnh): project v0.2 31 / v0.3 62 / v0.4 64; harder v0.2 68 / v0.3 173 / v0.4 ~167–270 (hai lần đo lệch nhau, chưa rõ vì sao)
+
+# E7 Chế độ video: nhìn cả vùng sát nắp xe để đường cong theo khúc cua (v0.5)
+## Kế hoạch (viết trước khi chạy, 02/12/2026)
+- Chẩn đoán (02/12): trên harder_challenge, v0.4 chọn ***đường thẳng 95,1%*** khung (parabol 4,9%); vùng tìm chỉ y 215–270 (55 px) trong khi camera Udacity thấy vạch tới y ≈ 330 -> phần cong rõ nhất bị bỏ; y > 270 bị tiếp tuyến ép thẳng (`to_human/e5/why_straight.png`)
+- v0.5 = v0.4 với ***lưới hàng theo camera***: hàng y = 215, 220, …, `bottom_y` (`bottom_y` = hàng cuối trên nắp xe, đặt tay theo camera: Udacity 325, comma2k19 265)
+  1. ① ridge tính trên lưới mới, ***không*** chặn vùng y > 270 (cùng công thức `ridge_response` của Đức, cài lại trong file hao_ vì file Đức gắn cứng hàng)
+  2. ② nối sợi trên mọi hàng của lưới; ③ giữ nguyên (z_w, z_m, cổng thời gian vẫn tính ở y = 270)
+  3. ④ thay P của Đức (gắn cứng hàng) bằng khớp riêng từng biên: IRLS Huber 3 px (`robust_fit` của Đức), ***thẳng hay parabol chọn bằng kiểm chứng chéo trên điểm của sợi*** (bỏ một trong 4 dải hàng, đo sai số dải bị bỏ); chọn parabol nếu sai số TB nhỏ hơn thẳng ≥ 0,5 px
+  4. Ngoài khoảng hàng sợi phủ: kéo dài bằng ***tiếp tuyến*** tại đầu mút (không để parabol vểnh); bỏ tiếp tuyến cố định ở y = 270
+- Tham số chọn ***trước***, không dò: `bottom_y` như trên, 4 dải, ngưỡng 0,5 px
+- Không đổi v0.2 cho CULane: lưới mặc định = lưới Đức -> kiểm lại v0.2 trên CULane EVAL phải ra đúng 63,53 / 65,14 / 46,84
+
+### Thước đo (không nhãn)
+- % biên chọn parabol; ***độ vồng*** đường vẽ = max |x − dây cung| trên khoảng vẽ (trung vị, P95)
+- Thước đo ổn định của E5 (nhảy > 20 px, % mất đường ở y = 270)
+- Xem bằng mắt ở các khúc cua harder_challenge (8 s, 40 s)
+
+### Dự đoán
+- harder_challenge: % parabol ≥ 30% (từ 4,9%); độ vồng trung vị tăng
+- project, challenge: % parabol tăng ít hơn (đường cao tốc ít cong)
+- comma2k19: gần như không đổi (`bottom_y` 265 ≈ 270 cũ)
+- Rủi ro: parabol nhạy nhiễu -> nhảy > 20 px ***tăng*** (có thể gấp đôi); bóng cây / lan can bị bám thành đường cong sai
+- ***Bác bỏ*** nếu harder_challenge % parabol < 15%
+
+## Kết quả
+> [!quote]
+> - E7 chạy 02/12/2026; v0.4 vs v0.5 cùng khung; ***EXPLORATORY*** (cùng 6 video); tham số không dò
+> - Trước khi chạy: v0.2 trên CULane EVAL sau refactor ra ***đúng*** 63,53 / 65,14 / 46,84 (lưới mặc định = lưới Đức)
+> - Kết quả `e5_video_temporal/results/e7_udacity/`, `results/e7_comma/` (có `per_frame.csv`); video `to_human/e5/e7_*/`
+
+| Video | Bản | % biên parabol | vồng trung vị (px) | vồng P95 | nhảy > 20 px | % mất đường |
+|---|---|---|---|---|---|---|
+| harder_challenge | v0.4 | (4,9*) | 0,0 | 0,0 | 93 | 6,2 |
+| harder_challenge | ***v0.5*** | ***49,7*** | ***12,1*** | 38,7 | ***72*** | ***0,0*** |
+| challenge | v0.4 | – | 0,0 | 0,0 | 1 | 3,5 |
+| challenge | v0.5 | 24,5 | 0,0 | 14,1 | 0 | 0,0 |
+| project | v0.4 | – | 0,0 | 16,2 | 5 | 1,0 |
+| project | v0.5 | 34,2 | 3,4 | 11,7 | 0 | 0,0 |
+| day1 | v0.4 | – | 0,0 | 0,0 | 0 | 0,6 |
+| day1 | v0.5 | 3,3 | 0,0 | 1,4 | 0 | 0,3 |
+| day2_overpass | v0.4 | – | 0,0 | 0,0 | 8 | 6,6 |
+| day2_overpass | v0.5 | 9,2 | 0,0 | 4,2 | ***13*** | 1,3 |
+| night_rain | v0.4 | – | 0,0 | 0,0 | 10 | 0,2 |
+| night_rain | v0.5 | 5,3 | 0,0 | 1,8 | 10 | 0,1 |
+- *4,9% = % khung P của Đức chọn cong trong chẩn đoán 02/12 (v0.4); runner v0.4 không ghi cột này
+- comma2k19 dùng `bottom_y` 265 như kế hoạch; xem hình thì nắp xe ở y ≈ 280 -> 265 hơi cao (để nguyên, không chỉnh sau khi xem)
+
+### So với dự đoán
+| Dự đoán | Thực tế | |
+|---|---|---|
+| harder % parabol ≥ 30% | 49,7% | ***đúng*** |
+| harder vồng trung vị tăng | 0 -> 12,1 px | ***đúng*** |
+| project, challenge tăng ít hơn harder | 34,2 / 24,5 < 49,7 | ***đúng*** |
+| comma2k19 gần như không đổi | parabol 3–9%, vồng P95 ≤ 4,2 px | ***đúng*** |
+| nhảy > 20 px tăng (rủi ro) | ***giảm*** ở 4 video (harder 93 -> 72), tăng ở day2 (8 -> 13), bằng ở night | ***sai phần lớn*** (hướng tốt) |
+| Bác bỏ nếu harder < 15% | không bác bỏ | – |
+
+### Xem bằng mắt (`to_human/e5/e7_harder.jpg`, `e7_challenge.jpg`, `e7_preview_v04_v05.jpg`)
+- harder 3 s và 8 s: biên phải ***cong theo vạch trắng***, biên trái bám vạch vàng đôi tới sát nắp xe; 8 s hai đường ***cắt nhau*** ở đỉnh (parabol trái cong quá ở xa)
+- harder 28 s (lóa kính): vẫn vẽ đường dù không thấy mặt đường – chưa sửa
+- harder 40 s (cua gắt sang phải): ***vẫn sai như v0.4*** – cặp đúng bị luật dấu độ dốc loại (nguyên nhân 2 trong chẩn đoán) -> việc của bước B
+- challenge: đường kéo tới sát nắp xe, bám vạch vàng và vạch trắng
