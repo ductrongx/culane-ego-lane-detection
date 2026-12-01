@@ -9,10 +9,10 @@
 ## Khâu chung và hai đối chứng
 
 1. Chuẩn hóa BGR về 640×360, làm mượt kênh xám bằng Gaussian 3×3 và xác định ứng viên trắng/vàng trong HSV. Lấy đáp ứng dải sáng bằng độ sáng giữa trừ độ sáng lớn hơn ở hai bên, trên bốn khoảng cách 2, 4, 7, 10 px. Giữ đáp ứng dương lớn nhất rồi làm mượt theo chiều ngang.
-2. Quét lưới các giả thuyết thẳng trên hai nửa làn. Cộng đáp ứng dải sáng gần đường giả thuyết và giữ mỗi bên một đường dẫn. Trên từng hàng, chọn đỉnh đáp ứng trong ±13 px quanh đường dẫn. Đỉnh yếu dưới 6 bị loại. Mọi mô hình dùng cùng ứng viên và cùng trọng số ban đầu.
+2. Quét lưới các giả thuyết thẳng trên hai nửa làn. Cộng đáp ứng dải sáng gần đường giả thuyết và giữ mỗi bên một đường dẫn. Trên từng hàng, chọn đỉnh đáp ứng trong ±13 px quanh đường dẫn. Đỉnh yếu dưới 6 bị loại. B0 và B1 dùng cùng ứng viên và cùng trọng số ban đầu. P dùng chung phép lọc dải sáng và tự tìm ứng viên cong.
 3. **B0**, baseline chính, khớp đường thẳng riêng cho mỗi biên. **B1**, đối chứng cong, thay bậc 1 bằng bậc 2 cho mỗi biên. Cả hai dùng bảy vòng bình phương tối thiểu có trọng số lặp, với chuyển tiếp Huber 3 px. Một biên cần ứng viên từ ít nhất hai dải hàng cho B0 và ba dải cho B1. Thiếu hỗ trợ thì biên đó trả `NaN`.
 
-Nắp xe chiếm nhiều hàng ở đáy ROI trên CULane. Giới hạn vùng thu tín hiệu đến `y=270` cho cả ba phương pháp, đồng thời giữ nguyên 22 hàng dự đoán và chấm điểm. Đối chiếu trên 600 DEV của B0 cho Acc@5 gần thẳng 32,9% khi dùng hết ảnh, 41,0% khi dừng ở 280 và 47,1% khi dừng ở 270. Mô hình vẫn phải ngoại suy đến hàng 320, kể cả các đoạn nhãn đi qua vùng khuất.
+Nắp xe chiếm nhiều hàng ở đáy ROI trên CULane. B0 và B1 chỉ lấy điểm trong các hàng 215–270, rồi dự đoán trên đủ 22 hàng. P hiện tại dùng cùng vùng tìm chính và chỉ xét thêm các hàng 275–320 khi nhiều điểm cùng hỗ trợ một vạch sơn gần. Đối chiếu trên 600 DEV của B0 cho Acc@5 gần thẳng 32,9% khi dùng hết ảnh, 41,0% khi dừng ở 280 và 47,1% khi dừng ở 270. [Cơ chế của P](lane_curvature_proposed.md)
 
 Việc dùng đáp ứng định hướng để tìm vạch và dùng đường thẳng làm giả thuyết khởi đầu có tiền lệ ở [1]. Hai baseline ở đây làm việc trực tiếp trong tọa độ ảnh với lưới đường dẫn và khớp Huber. [1] M. Aly, *Real Time Detection of Lane Markers in Urban Streets*, IEEE IV, 2008. [Bản tác giả](https://arxiv.org/abs/1411.7113)
 
@@ -31,8 +31,30 @@ Việc dùng đáp ứng định hướng để tìm vạch và dùng đường 
 | Cong nhẹ | 133 | 88 | 57,66% | 15,79 px | 48,46% | 18,71 px | 99,54% | 99,76% |
 | Cong rõ | 133 | 49 | 38,89% | 21,24 px | 38,04% | 22,70 px | 92,69% | 99,08% |
 
-Ở tầng cong rõ, B1 khớp nhãn cao hơn B0 khớp nhãn 6,39 điểm phần trăm. Ba ca lỗi minh họa có độ vồng 26,60, 18,91 và 16,03 px. Khi B0 khớp trực tiếp trên nhãn, sai số đầu mút lớn nhất của ba ca lần lượt là ≥50 px, 31,96 px và 19,66 px. Ca đầu chạm mức chặn 50 px của thước đo. Kết quả xác nhận có ảnh mà đường thẳng lệch biên ngay cả khi được cấp đúng điểm nhãn. [Ba ảnh lỗi](../experiments/outputs/lane_curvature/e1/failure_cases.png) · [Số liệu từng ca](../experiments/outputs/lane_curvature/e1/failure_cases.csv) · [Đồ thị sai số đầu mút](../experiments/outputs/lane_curvature/e1/oracle_geometry.png)
+Ở tầng cong rõ, B1 khớp nhãn cao hơn B0 khớp nhãn 6,39 điểm phần trăm. Trên toàn EVAL, B0 từ ảnh kém hơn ở tầng cong rõ, còn nhóm cong nhẹ đạt Acc@5 cao hơn nhóm gần thẳng. Các nhóm gồm những ảnh và clip khác nhau. Độ rõ của vạch và các vật thể cạnh làn có thể ảnh hưởng đến kết quả này. [Bảng E1 đầy đủ và qua sàng lọc](../experiments/outputs/lane_curvature/e1/summary.csv)
 
-Ở tầng gần thẳng, B0 đạt 52,87% từ ảnh và 100,00% từ nhãn. Khoảng cách này cho thấy bước tìm điểm vạch đã tạo sai số lớn ngay ở tầng ít cong. Trên 122 ảnh cong rõ qua sàng lọc tự động, B0 và B1 lần lượt đạt 41,19% và 40,46%. [Bảng E1 đầy đủ và qua sàng lọc](../experiments/outputs/lane_curvature/e1/summary.csv)
+### Đối chứng trên ảnh có mức tín hiệu vạch tương đương
+
+Trong 12 hàng tìm tín hiệu từ `y=215` đến `y=270`, một hàng có hỗ trợ nếu đáp ứng dải sáng đạt ít nhất 6 trong phạm vi ±4 px quanh nhãn. Giữ ảnh qua sàng lọc với ít nhất 6 hàng có hỗ trợ và tín hiệu từ ít nhất 2 dải ở mỗi biên. Mỗi tầng lấy tối đa một ảnh mỗi clip. Ghép bằng số lượng ảnh theo danh mục gốc CULane và theo đúng số hàng có hỗ trợ của biên yếu hơn. Khi có nhiều lựa chọn, dùng thứ tự đường dẫn ảnh. Bước chọn ảnh dùng tín hiệu ảnh và nhãn, độc lập với điểm dự đoán của các phương pháp.
+
+| Tầng | Ảnh | B0 Acc@5 | B1 Acc@5 | P Acc@5 | Lỗi đầu mút B0 trên nhãn | Lỗi đầu mút B1 trên nhãn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gần thẳng | 17 | 75,13% | 59,49% | 66,31% | 0,52 px | 0,26 px |
+| Cong nhẹ | 17 | 55,21% | 52,94% | 65,64% | 4,86 px | 1,75 px |
+| Cong rõ | 17 | 60,43% | 52,27% | 62,97% | 6,78 px | 1,26 px |
+
+Đối chứng cân bằng được danh mục ảnh và mức hỗ trợ vạch, với 17 ảnh mỗi tầng. Đây là thước đo tín hiệu tự động. Ánh sáng, mật độ xe và khả năng nhìn thấy từng đoạn vạch vẫn có thể khác giữa các ảnh. Điểm B0 từ ảnh giảm so với tầng gần thẳng ở cả hai tầng cong, nhưng thứ tự giữa cong nhẹ và cong rõ vẫn đảo. Lỗi đầu mút của B0 khi khớp nhãn tăng qua cả ba tầng. [Bảng đối chứng](../experiments/outputs/lane_curvature/e1/matched_summary.csv) · [Dữ liệu chọn ảnh và điểm đầu vào](../experiments/outputs/lane_curvature/e1/input_diagnostics.csv)
+
+### Ba ca lỗi trên ảnh thật
+
+Chọn ba ảnh cong rõ từ ba clip có B0 từ ảnh dưới 75% Acc@5, B0 trên nhãn lệch đầu mút quá 5 px và B1 trên nhãn đạt Acc@5 cao hơn B0. Ưu tiên các ảnh mà điểm lấy từ ảnh bám nhãn trên cả hai biên. Mốc 75% dùng để chọn hình lỗi minh họa. Bảng chính vẫn chấm toàn bộ ảnh.
+
+| Ảnh | Độ vồng | Điểm ảnh trong 5 px ở trái và phải | B0 từ ảnh | B1 từ ảnh | Lỗi đầu mút B0 trên nhãn |
+| --- | ---: | --- | ---: | ---: | ---: |
+| `04770` | 7,15 px | 12/12 và 12/12 | 61,36% | 72,73% | 11,98 px |
+| `00660` | 7,41 px | 12/12 và 12/12 | 61,36% | 72,73% | 10,49 px |
+| `02010` | 4,73 px | 12/12 và 12/12 | 72,73% | 77,27% | 5,03 px |
+
+Cả ba ca có điểm nằm sát nhãn ở mọi hàng quan sát trên cả hai biên. B1 khớp nhãn đạt 100% Acc@5 ở cả ba ca. B0 vẫn lệch đầu mút khi được cấp đúng điểm nhãn, cho thấy độ cong tạo ra lỗi hình học ngay cả khi khâu tìm điểm bám đúng vạch. E1 xác nhận những ca lỗi này trên ảnh thật. Độ cong tại đó phương pháp P bắt đầu mất khả năng bám biên được kiểm tra trong E4. [Ba ảnh lỗi](../experiments/outputs/lane_curvature/e1/failure_cases.png) · [Số liệu từng ca](../experiments/outputs/lane_curvature/e1/failure_cases.csv) · [Đồ thị sai số đầu mút](../experiments/outputs/lane_curvature/e1/oracle_geometry.png)
 
 [Dữ liệu và cách tạo manifest](../data_2/README.md) · [Mã B0 và B1](../src/lane_curvature/baselines.py) · [P và cách chạy E1–E4](lane_curvature_proposed.md)

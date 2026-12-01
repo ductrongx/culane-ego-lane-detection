@@ -1,132 +1,147 @@
-"""E2: parameter sensitivity, intermediate images and DEV-only P selection."""
+"""E2: choose the evidence-gated curvature branch using DEV only."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from itertools import product
 import json
 
 import numpy as np
 import pandas as pd
 
-from shared import (COLORS, TIERS, arguments, draw_comparison, draw_frame, draw_lanes,
-                    plt, save_plot, score, summarize)
-from lane_curvature import PConfig, ROWS, observe
-from lane_curvature.features import BLOCKS, SIZE
-from lane_curvature.proposed import candidates, select
+from e4_breakpoint import impose_bend, select_base_frames
+from shared import SCREENED, TIERS, arguments, draw_comparison, plt, save_plot, score, summarize
+from lane_curvature import PConfig, b0, observe, proposed
+from lane_curvature.proposed import ENDPOINT_CONFIG, choose_supported_curve, endpoint_p, prepare, select
 
 
-COUPLINGS = (0., 2., 8.)
-GAINS = (.010, .018, .030)
-RIDGE_SCALES = (.75, 1., 1.5)
-HUBER_LIMITS = (2., 3., 5.)
+GRID = {"pair_weight": (.12, .24), "fan_weight": (0., .12, .40, .80),
+        "paint_mix": (0., .25, .55), "curve_limit": (24,),
+        "curve_penalty": (.015, .04), "curve_margin": (0., .015)}
+DEV_SWEEP = (0, 8, 12, 16)
 
 
 def main():
-    args, samples = arguments("e2", "dev", accept_params=False)
+    args, samples = arguments("research_perspective/e2", "dev", accept_params=False)
+    base = select_base_frames([sample for sample in samples if sample.visibility == SCREENED])
+    if not base:
+        raise ValueError("DEV selection requires a supported near-straight frame for the controlled check.")
     rows = []
     for sample in samples:
+        rows.extend(measure(sample, sample.read_image(), sample.truth))
+    for sample in base:
         image = sample.read_image()
-        observed = observe(image)
-        fits = candidates(observed, couplings=COUPLINGS)
-        rows.append(score(sample, "B0", fits["line"].x, family="baseline", value=0., coupling=0., gain=0.))
-        for coupling in COUPLINGS:
-            for gain in GAINS:
-                config = PConfig(coupling, gain)
-                chosen = select(fits, config)
-                rows.append(score(sample, "P", chosen.x, family="P_grid", value=0., coupling=coupling,
-                                  gain=gain, selected_model=chosen.model))
-        for family, settings in (("ridge_scale", RIDGE_SCALES), ("huber_px", HUBER_LIMITS)):
-            for value in settings:
-                adjusted = fits
-                if family == "ridge_scale" and value != 1.:
-                    adjusted = candidates(observe(image, ridge_scale=value))
-                if family == "huber_px" and value != 3.:
-                    adjusted = candidates(observed, huber_px=value)
-                chosen = select(adjusted, PConfig())
-                rows.append(score(sample, "P", chosen.x, family=family, value=value,
-                                  coupling=2., gain=.018, selected_model=chosen.model))
-    per_image = pd.DataFrame(rows)
-    per_image.to_csv(args.output_dir / "per_image.csv", index=False)
-    summary = summarize(per_image, ["family", "value", "coupling", "gain", "tier", "method"])
+        for level in DEV_SWEEP:
+            warped, label = impose_bend(image, sample.truth, level)
+            rows.extend(measure(sample, warped, label, level=level))
+    frame = pd.DataFrame(rows)
+    frame.to_csv(args.output_dir / "per_image.csv", index=False)
+    real = frame[frame.level < 0]
+    control = frame[frame.level >= 0]
+    summary = summarize(real, [*GRID, "tier", "method"])
     summary.to_csv(args.output_dir / "summary.csv", index=False)
-    chosen, ranking, floor = choose_dev_config(summary)
-    ranking.to_csv(args.output_dir / "ranking.csv", index=False)
-    (args.output_dir / "selected_params.json").write_text(
-        json.dumps(dict(split="dev", dev_images=len(samples), parameters=asdict(chosen),
-                        near_straight_floor=float(floor), guard_satisfied=bool(ranking.iloc[0].guard)), indent=2) + "\n",
-        encoding="utf-8",
-    )
-    print(ranking.round(4).to_string(index=False), flush=True)
+    controlled = summarize(control, [*GRID, "level", "method"])
+    controlled.to_csv(args.output_dir / "controlled_summary.csv", index=False)
+    chosen = lock_configuration(summary, controlled, args.output_dir, len(samples), len(base))
+    plot_example(samples, real, chosen, args.output_dir)
+
+
+def lock_configuration(summary, controlled, output, dev_images, controlled_clips):
+    ranking, floors = rank(summary, controlled)
+    ranking.to_csv(output / "ranking.csv", index=False)
+    best = ranking.iloc[0]
+    settings = ({key: float(best[key]) for key in GRID} if best.curve_limit
+                else dict(pair_weight=.12, fan_weight=0., paint_mix=0., curve_limit=0,
+                          curve_penalty=0., curve_margin=0.))
+    settings["curve_limit"] = int(settings["curve_limit"])
+    chosen = replace(PConfig(), verify_pair=False, **settings)
+    payload = dict(split="dev", dev_images=dev_images, controlled_clips=controlled_clips,
+                   controlled_levels=DEV_SWEEP, parameters=asdict(chosen), guard_floors=floors,
+                   guard_satisfied=bool(best.guard))
+    (output / "selected_params.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(ranking.head(8).round(4).to_string(index=False), flush=True)
     print(f"Locked on DEV: {chosen}", flush=True)
-    clear = [sample for sample in samples if sample.tier == "clear_curve"]
-    median = np.median([sample.sagitta for sample in clear])
-    sample = min(clear, key=lambda sample: abs(sample.sagitta - median))
-    stage_figure(sample, chosen, args.output_dir)
-    parameter_figure(sample, args.output_dir)
+    return chosen
 
 
-def choose_dev_config(summary):
-    baseline = summary[(summary.family == "baseline") & (summary.tier == TIERS[0])].iloc[0]
-    floor = baseline.acc5 - .02
-    grid = summary[summary.family == "P_grid"]
-    scores = grid.pivot(index=["coupling", "gain"], columns="tier", values="acc5").reset_index()
-    scores["mean_acc5"] = scores[list(TIERS)].mean(axis=1)
-    scores["guard"] = scores[TIERS[0]] >= floor
-    # An admissible configuration prioritizes clear curves. Otherwise report the strongest straight result.
-    scores["selection_score"] = np.where(scores.guard, scores[TIERS[2]], scores[TIERS[0]])
-    scores = scores.sort_values(["guard", "selection_score", "mean_acc5", "coupling", "gain"],
-                                ascending=[False, False, False, True, True]).reset_index(drop=True)
-    first = scores.iloc[0]
-    return PConfig(float(first.coupling), float(first.gain)), scores, floor
+def measure(sample, image, truth, *, level=-1):
+    observed = observe(image)
+    common = ENDPOINT_CONFIG
+    fits = {mix: prepare(observed, max(GRID["curve_limit"]), common.near_weight,
+                         wide=common.wide_search, paint_mix=mix) for mix in GRID["paint_mix"]}
+    bank, prior = fits[0.]
+    seed = select(bank, common, prior=prior, subpixel=True)
+    absent = dict.fromkeys(GRID, 0)
+    yield score(sample, "P_endpoint", seed.x, truth=truth, level=level, **absent, switched=False)
+    yield score(sample, "B0", b0(observed), truth=truth, level=level, **absent, switched=False)
+    for pair, fan, mix in product(GRID["pair_weight"], GRID["fan_weight"], GRID["paint_mix"]):
+        bank, prior = fits[mix]
+        model = replace(common, pair_weight=pair, fan_weight=fan)
+        seed = select(bank, model, prior=prior, subpixel=True)
+        for limit, penalty in product(GRID["curve_limit"], GRID["curve_penalty"]):
+            branch = replace(model, bend_limit=limit, bend_penalty=penalty)
+            candidate = select(bank, branch, prior=prior, subpixel=True)
+            for margin in GRID["curve_margin"]:
+                choice = choose_supported_curve(observed, seed, candidate, margin)
+                yield score(sample, "P", choice.x, truth=truth, level=level, pair_weight=pair, fan_weight=fan,
+                            paint_mix=mix, curve_limit=limit, curve_penalty=penalty, curve_margin=margin,
+                            switched=choice is not seed)
 
 
-def stage_figure(sample, config, output):
+def rank(summary, controlled):
+    keys = list(GRID)
+    old = summary[summary.method == "P_endpoint"].set_index("tier")
+    base = controlled[controlled.method == "P_endpoint"].set_index("level")
+    floors = dict(near_straight_acc5=float(old.loc[TIERS[0], "acc5"] - .01),
+                  mild_curve_acc5=float(old.loc[TIERS[1], "acc5"] - .01),
+                  clear_curve_acc5=float(old.loc[TIERS[2], "acc5"]),
+                  clear_endpoint_px=float(old.loc[TIERS[2], "endpoint_cap50"]),
+                  control_zero_acc5=float(base.loc[0, "acc5"] - .01))
+    real = summary[summary.method != "B0"]
+    controls = controlled[controlled.method != "B0"]
+    results = real.pivot(index=keys, columns="tier", values="acc5")
+    results["clear_endpoint_px"] = real[real.tier == TIERS[2]].set_index(keys).endpoint_cap50
+    scores = controls.pivot(index=keys, columns="level", values="acc5")
+    results["control_zero"] = scores[0]
+    results["mean_control_curve"] = scores[list(DEV_SWEEP[1:])].mean(axis=1)
+    results["selection_score"] = (results[TIERS[2]] + results.mean_control_curve) / 2
+    results["guard"] = ((results[TIERS[0]] >= floors["near_straight_acc5"])
+                        & (results[TIERS[1]] >= floors["mild_curve_acc5"])
+                        & (results[TIERS[2]] >= floors["clear_curve_acc5"])
+                        & (results.clear_endpoint_px <= floors["clear_endpoint_px"])
+                        & (results.control_zero >= floors["control_zero_acc5"]))
+    results["mean_acc5"] = results[list(TIERS)].mean(axis=1)
+    return results.reset_index().sort_values(
+        ["guard", "selection_score", "clear_endpoint_px", "mean_acc5", *keys],
+        ascending=[False, False, True, False, *([True] * len(keys))], ignore_index=True), floors
+
+
+def plot_example(samples, frame, config, output):
+    old = frame[frame.method == "P_endpoint"].set_index("source")
+    selected = frame.method == "P"
+    for key in GRID:
+        selected &= frame[key] == getattr(config, key)
+    chosen = frame[selected] if config.curve_limit else old.reset_index()
+    gains = chosen[chosen.tier == TIERS[2]].set_index("source").acc5 - old.acc5
+    sample = next(sample for sample in samples if sample.source == gains.idxmax())
     image = sample.read_image()
     observed = observe(image)
-    fits = candidates(observed, couplings=(config.coupling,))
-    chosen = select(fits, config)
-    figure, axes = plt.subplots(2, 3, figsize=(13, 5.8), layout="constrained")
-    draw_frame(axes[0, 0], image, "Input")
-    heatmap = axes[0, 1].imshow(observed.ridge, cmap="inferno", aspect="auto",
-                               extent=(0, SIZE[0], ROWS[-1], ROWS[0]))
-    axes[0, 1].set(title="White/yellow ridge response", xlabel="x (px)", ylabel="y (px)")
-    figure.colorbar(heatmap, ax=axes[0, 1], shrink=.75)
-    draw_frame(axes[0, 2], image, "Search guides and observed points")
-    draw_lanes(axes[0, 2], observed.guides, COLORS["B0"], linestyle="--")
-    for lane in observed.points:
-        axes[0, 2].scatter(lane.x, ROWS[lane.rows], c=COLORS["truth"], s=10)
-    draw_frame(axes[1, 0], image, "Held-out band used for validation")
-    held = ROWS[BLOCKS == 3]
-    axes[1, 0].axhspan(held[0] - 2.5, held[-1] + 2.5, alpha=.35, color=COLORS["truth"])
-    evidence = axes[1, 1]
-    for key, fit in fits.items():
-        label = "line" if key == "line" else "independent" if key == "independent" else f"paired {key:g}"
-        left = evidence.plot(ROWS, fit.evidence[0], label=f"{label}, left")[0]
-        evidence.plot(ROWS, fit.evidence[1], color=left.get_color(), linestyle="--", label=f"{label}, right")
-    evidence.set(title="Out-of-band ridge evidence", xlabel="y (px)", ylabel="score")
-    evidence.legend(fontsize=6, ncol=2, frameon=False)
-    draw_comparison(axes[1, 2], image, sample.truth, chosen.x, "P", f"Final | {chosen.model}")
-    figure.suptitle(f"DEV | {sample.image.stem} | C={sample.sagitta:.1f} px")
+    seed = endpoint_p(observed)
+    current = proposed(observed, config)
+    figure, axes = plt.subplots(1, 3, figsize=(12, 2.6), layout="constrained")
+    for axis, prediction, method, name in zip(axes, (b0(observed), seed.x, current.x), ("B0", "P", "P"),
+                                             ("B0", "P endpoint", "P gated branch")):
+        measured = score(sample, method, prediction)
+        draw_comparison(axis, image, sample.truth, prediction, method, f"{name} | Acc@5 {measured['acc5']:.0%}")
+    figure.suptitle(f"Selected DEV example | dashed cyan = annotation | sagitta {sample.sagitta:.1f}px")
     save_plot(figure, output / "pipeline_stages.png")
-
-
-def parameter_figure(sample, output):
-    image = sample.read_image()
-    normal = observe(image)
-    fits = candidates(normal, couplings=COUPLINGS)
-    figure, axes = plt.subplots(4, 3, figsize=(11, 8), layout="constrained")
-    for row, (parameter, values) in zip(axes, (("coupling", COUPLINGS), ("min_gain", GAINS),
-                                                ("ridge_scale", RIDGE_SCALES), ("huber_px", HUBER_LIMITS))):
-        for axis, value in zip(row, values):
-            config = PConfig(**{parameter: value}) if parameter in ("coupling", "min_gain") else PConfig()
-            adjusted = fits
-            if parameter == "ridge_scale":
-                adjusted = candidates(observe(image, ridge_scale=value))
-            if parameter == "huber_px":
-                adjusted = candidates(normal, huber_px=value)
-            choice = select(adjusted, config)
-            result = score(sample, "P", choice.x)
-            draw_comparison(axis, image, sample.truth, choice.x, "P",
-                            f"{parameter}={value:g} | {choice.model} | {result['acc5']:.0%}")
-    figure.suptitle("DEV parameter sensitivity | dashed cyan = annotation")
+    figure, axis = plt.subplots(figsize=(7.2, 3.7), layout="constrained")
+    kept = frame[(frame.tier == TIERS[2]) & (frame.method == "P")
+                 & (frame.pair_weight == config.pair_weight) & (frame.paint_mix == config.paint_mix)
+                 & (frame.curve_penalty == (config.curve_penalty or .015))]
+    for margin, options in kept.groupby("curve_margin"):
+        by_fan = options.groupby("fan_weight").acc5.mean()
+        axis.plot(by_fan.index, 100 * by_fan, marker="o", label=f"evidence margin {margin:g}")
+    axis.set(xlabel="Perspective taper weight", ylabel="Clear-curve DEV Acc@5 (%)")
+    axis.legend(frameon=False)
     save_plot(figure, output / "parameters.png")
 
 

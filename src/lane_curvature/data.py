@@ -26,6 +26,7 @@ class Sample:
     visibility: str
     min_paint: float
     truth: np.ndarray
+    source_category: str = ""
 
     def read_image(self) -> np.ndarray:
         image = cv2.imdecode(np.fromfile(self.image, dtype=np.uint8), cv2.IMREAD_COLOR)
@@ -55,7 +56,7 @@ def load_samples(manifest: Path, split: str, *, limit: int | None = None) -> lis
             samples.append(Sample(source, manifest.parent / row["image"], role,
                                   row["tier"], clip, float(row["sagitta_px"]),
                                   row["visibility_status"], min(float(row["left_paint"]), float(row["right_paint"])),
-                                  truth))
+                                  truth, row.get("source_category", "")))
     if splits["dev"] & splits["eval"]:
         raise ValueError("CULane DEV and EVAL share a video clip")
     if not samples:

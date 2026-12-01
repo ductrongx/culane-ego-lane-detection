@@ -66,7 +66,7 @@ def center_image(xs, ys) -> np.ndarray:
 def hough_segments(points_img: np.ndarray, cfg: HoughConfig) -> np.ndarray:
     seg = cv2.HoughLinesP(points_img, 1, np.pi / 180, cfg.threshold,
                           minLineLength=cfg.min_length, maxLineGap=cfg.max_gap)
-    return np.zeros((0, 4)) if seg is None else seg[:, 0, :].astype(np.float64)
+    return np.zeros((0, 4)) if seg is None else np.asarray(seg, dtype=np.float64).reshape(-1, 4)
 
 
 def fit_side(segs: np.ndarray, side: int, cfg: HoughConfig):

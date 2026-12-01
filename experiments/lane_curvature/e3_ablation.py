@@ -3,26 +3,35 @@
 from dataclasses import replace
 
 from shared import TIERS, arguments, plt, read_config, save_plot, save_stratified, score
-from lane_curvature import observe
-from lane_curvature.proposed import candidates, select
+from lane_curvature import b0, b1, observe, proposed
+from lane_curvature.proposed import endpoint_p
 
 
 def main():
     args, samples = arguments("e3", "eval")
     config = read_config(args.params)
+    variants = {
+        "P": config,
+        "P_no_pair_verification": replace(config, verify_pair=False),
+        "P_no_fan": replace(config, fan_weight=0.),
+        "P_no_broad_curve": replace(config, curve_limit=0),
+        "P_no_curve_gate": replace(config, curve_limit=0, bend_limit=config.curve_limit or config.bend_limit,
+                                   bend_penalty=config.curve_penalty),
+        "P_no_curves": replace(config, curve_limit=0, bend_limit=0),
+        "P_no_near_in_search": replace(config, near_weight=0., stripe_near_weight=0.),
+    }
+    if config.stripe_mix:
+        variants = {name: variants[name] for name in ("P", "P_no_curves", "P_no_near_in_search")}
+        variants["P_no_stripes"] = replace(config, stripe_mix=0.)
     rows = []
     for sample in samples:
-        fits = candidates(observe(sample.read_image()), couplings=(config.coupling,))
-        for method, fit in (("B0", "line"), ("B1", "independent")):
-            rows.append(score(sample, method, fits[fit].x, selected_model=fit))
-        choices = {
-            "P": select(fits, config),
-            "P_no_gate": select(fits, config, gate=False),
-            "P_no_coupling": select(fits, replace(config, coupling=0.)),
-            "P_no_curves": select(fits, config, curves=False),
-        }
+        observed = observe(sample.read_image())
+        for method, predict in (("B0", b0), ("B1", b1)):
+            rows.append(score(sample, method, predict(observed)))
+        choices = {method: proposed(observed, variant) for method, variant in variants.items()}
+        choices["P_endpoint"] = endpoint_p(observed)
         for method, chosen in choices.items():
-            rows.append(score(sample, method, chosen.x, selected_model=chosen.model))
+            rows.append(score(sample, method, chosen.x, selected_model=chosen.model, bend_px=chosen.bend))
     _, summary = save_stratified(rows, args.output_dir)
     plot_ablation(summary, args.output_dir)
 

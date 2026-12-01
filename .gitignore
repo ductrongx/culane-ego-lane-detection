@@ -7,6 +7,7 @@ __pycache__/
 
 # Raw data & Previews (Không đưa lên Git vì dung lượng lớn)
 data/raw/
+/data/hao_lane_detection/
 data/additional_shadow_samples/*/*_DRAFT.png
 data/shadow_masks/*_DRAFT.png
 data/eval_stratified_preview/

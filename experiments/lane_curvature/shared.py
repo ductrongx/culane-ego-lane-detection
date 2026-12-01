@@ -19,10 +19,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from lane_curvature.data import SCREENED, TIERS, load_samples
 from lane_curvature.features import ROWS, SIZE
 from lane_curvature.metrics import lane_metrics
-from lane_curvature.proposed import PConfig, candidates, select
+from lane_curvature.baselines import b0, b1
+from lane_curvature.proposed import PConfig, proposed
 
 
-COLORS = {"B0": "#ff9f40", "B1": "#d487ff", "P": "#71e082", "truth": "#3ee5ff"}
+COLORS = {"B0": "#ff9f40", "B1": "#d487ff", "P_endpoint": "#d9dce3", "P_ridge": "#ade2ff",
+          "P": "#71e082", "truth": "#3ee5ff"}
 
 
 def arguments(experiment, split, *, accept_params=True):
@@ -47,13 +49,14 @@ def read_config(path):
     payload = json.loads(path.read_text(encoding="utf-8"))
     if payload["split"] != "dev":
         raise ValueError("Method parameters must come from DEV")
-    return PConfig(**payload["parameters"])
+    if "fan_weight" not in payload["parameters"]:
+        raise ValueError("This parameter file predates the perspective and curve evidence search. Run E2 again.")
+    return PConfig(**{"verify_pair": False, "stripe_mix": 0., **payload["parameters"]})
 
 
 def compare(observations, config):
-    fits = candidates(observations, couplings=(config.coupling,))
-    chosen = select(fits, config)
-    return {"B0": fits["line"].x, "B1": fits["independent"].x, "P": chosen.x}, chosen
+    chosen = proposed(observations, config)
+    return {"B0": b0(observations), "B1": b1(observations), "P": chosen.x}, chosen
 
 
 def score(sample, method, prediction, *, truth=None, **details):
@@ -70,6 +73,8 @@ def summarize(rows, group_by):
         left_acc5=("left_acc5", "mean"), right_acc5=("right_acc5", "mean"),
         mae_cap50=("mae_cap50", "mean"), missing=("missing", "mean"),
         endpoint_cap50=("endpoint_cap50", "mean"),
+        far_endpoint_cap50=("far_endpoint_cap50", "mean"),
+        near_endpoint_cap50=("near_endpoint_cap50", "mean"),
     ).reset_index()
 
 

@@ -9,14 +9,16 @@ import pandas as pd
 from shared import (SCREENED, arguments, compare, draw_comparison, plt, read_config, save_plot,
                     score, summarize)
 from lane_curvature import ROWS, observe
-from lane_curvature.features import BLOCKS, SEARCH_ROWS, SIZE, T
+from lane_curvature.features import SEARCH_ROWS, SIZE, T, WIDE_ROWS
+from lane_curvature.proposed import endpoint_p, ridge_pair
 
 
-LEVELS = (0, 4, 8, 12, 16, 20, 24, 32)
+LEVELS = (0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 56)
 REAL_EDGES = (0, 1.5, 3.5, 5, 8, 12, 20, np.inf)
 ACC_FLOOR = .75
 BASE_CLIPS = 20
 MIN_REAL_CLIPS = 10
+MIN_VISIBLE_POINTS = 9
 
 
 def main():
@@ -34,7 +36,7 @@ def main():
 
     base = select_base_frames(real)
     if not base:
-        raise ValueError("E4 requires near-straight EVAL base frames")
+        raise ValueError("E4 requires near-straight EVAL frames with both markings supported")
     controlled_rows = []
     for sample in base:
         image = sample.read_image()
@@ -46,11 +48,20 @@ def main():
     control_summary = with_diagnostics(controlled, ["added_sagitta_px", "method"])
     control_summary.to_csv(args.output_dir / "controlled_summary.csv", index=False)
     breakpoint = first_breakpoint(control_summary)
+    max_bend = max(config.bend_limit, config.curve_limit)
+    predicted_endpoint = max_bend + 5 / (1 - np.mean(T**2))
     info = {
         "acc5_floor": ACC_FLOOR,
         "consecutive_levels_below_floor": 2,
         "controlled_base_clips": len(base),
         "controlled_first_p_break_px": breakpoint,
+        "controlled_first_break_by_method_px": {
+            method: first_breakpoint(control_summary, method) for method in control_summary.method.unique()
+        },
+        "controlled_initial_p_below_floor": bool(control_summary.query("method == 'P' and added_sagitta_px == 0").acc5.iloc[0] < ACC_FLOOR),
+        "bend_limit_px": max_bend,
+        "conservative_bend_limit_px": config.bend_limit,
+        "ideal_endpoint_failure_sagitta_px": float(predicted_endpoint),
         "max_real_sagitta_px": max(sample.sagitta for sample in real),
         "real_supported_bins": [str(value) for value in real_summary.loc[
             (real_summary.method == "P") & (real_summary.clips >= MIN_REAL_CLIPS), "range_px"]],
@@ -66,7 +77,15 @@ def select_base_frames(samples):
     eligible = sorted((sample for sample in samples if sample.tier == "near_straight"),
                       key=lambda sample: (-sample.min_paint, sample.source))
     for sample in eligible:
-        selected.setdefault(sample.clip, sample)
+        if sample.clip in selected:
+            continue
+        observed = observe(sample.read_image())
+        # Fix evidence before applying the warp, independently of final Acc@5.
+        support = [np.count_nonzero(np.abs(lane.x - truth[lane.rows]) <= 5)
+                   for lane, truth in zip(observed.points, sample.truth)]
+        if min(support) < MIN_VISIBLE_POINTS:
+            continue
+        selected[sample.clip] = sample
         if len(selected) == BASE_CLIPS:
             break
     return list(selected.values())
@@ -76,7 +95,9 @@ def impose_bend(image, truth, level):
     slope = np.polynomial.polynomial.polyfit(T, truth.mean(axis=0), 2)[2]
     signed = -level if slope < 0 else level
     cols, rows = np.meshgrid(np.arange(SIZE[0], dtype=np.float32), np.arange(SIZE[1], dtype=np.float32))
-    shift = np.interp(rows[:, 0], ROWS, signed * (T**2 - 1), left=0., right=0.)
+    image_y = np.clip(rows[:, 0], WIDE_ROWS[0], ROWS[-1])
+    image_t = 2 * (image_y - ROWS[0]) / (ROWS[-1] - ROWS[0]) - 1
+    shift = signed * (image_t**2 - 1)
     mapped = (cols - shift[:, None]).astype(np.float32)
     warped = cv2.remap(image, mapped, rows, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
     return warped, truth + signed * (T**2 - 1)
@@ -85,25 +106,46 @@ def impose_bend(image, truth, level):
 def measure(sample, image, truth, config, *, level=None):
     observed = observe(image)
     estimates, chosen = compare(observed, config)
+    endpoint = endpoint_p(observed)
+    estimates["P_endpoint"] = endpoint.x
+    if config.stripe_mix:
+        estimates["P_ridge"] = ridge_pair(observed, config).x
     actual = abs(np.polynomial.polynomial.polyfit(T, truth.mean(axis=0), 2)[2])
     guide_error = np.abs(observed.guides[:, SEARCH_ROWS] - truth[:, SEARCH_ROWS])
+    max_bend = max(config.bend_limit, config.curve_limit)
+    active_limit = config.curve_limit if chosen.model == "supported_curve" else config.bend_limit
     diagnostics = dict(actual_sagitta_px=float(actual), guide_outside_window=float((guide_error > 13).mean()),
-                       min_supported_bands=min(np.unique(BLOCKS[lane.rows]).size for lane in observed.points))
+                       p_abs_bend_px=abs(chosen.bend),
+                       p_at_bend_limit=abs(chosen.bend) >= active_limit - .5,
+                       p_ideal_endpoint_px=ideal_endpoint_error(truth, max_bend))
     if level is not None:
         diagnostics["added_sagitta_px"] = level
-    return [score(sample, name, pred, truth=truth, selected_model=chosen.model if name == "P" else "", **diagnostics)
+    return [score(sample, name, pred, truth=truth, selected_model=chosen.model if name == "P" else "",
+                  pair_verified=name == "P" and chosen.pair_verified,
+                  stripe_verified=name == "P" and chosen.stripe_verified, **diagnostics)
             for name, pred in estimates.items()]
+
+
+def ideal_endpoint_error(truth, bend_limit):
+    """Endpoint residual of the least-squares model given every label point."""
+    bend = np.polynomial.polynomial.polyfit(T, truth.mean(axis=0), 2)[2]
+    bend = np.clip(bend, -bend_limit, bend_limit)
+    quadratic = bend * (T**2 - 1)
+    coefficients = np.polynomial.polynomial.polyfit(T, (truth - quadratic).T, 1)
+    predicted = np.polynomial.polynomial.polyval(T, coefficients) + quadratic
+    return float(np.abs(predicted[:, [0, -1]] - truth[:, [0, -1]]).max())
 
 
 def with_diagnostics(frame, groups):
     result = summarize(frame, groups)
     diagnostics = frame.groupby(groups, sort=False, observed=True)[
-        ["actual_sagitta_px", "guide_outside_window", "min_supported_bands"]].mean().reset_index()
+        ["actual_sagitta_px", "guide_outside_window", "p_abs_bend_px", "p_at_bend_limit",
+         "p_ideal_endpoint_px"]].mean().reset_index()
     return result.merge(diagnostics, on=groups)
 
 
-def first_breakpoint(summary):
-    values = summary[summary.method == "P"].sort_values("added_sagitta_px")
+def first_breakpoint(summary, method="P"):
+    values = summary[summary.method == method].sort_values("added_sagitta_px")
     levels = list(values.added_sagitta_px)
     below = list(values.acc5 < ACC_FLOOR)
     return next((int(levels[i]) for i in range(len(levels) - 1) if below[i] and below[i + 1]), None)
@@ -111,7 +153,9 @@ def first_breakpoint(summary):
 
 def plot_sweep(real, controlled, output_dir):
     figure, (axes_real, axes_control) = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
-    for method in ("B0", "B1", "P"):
+    for method in ("B0", "B1", "P_endpoint", "P_ridge", "P"):
+        if method not in set(controlled.method):
+            continue
         real_method = real[real.method == method].sort_values("range_px")
         supported = real_method[real_method.clips >= MIN_REAL_CLIPS]
         sparse = real_method[real_method.clips < MIN_REAL_CLIPS]
@@ -131,14 +175,18 @@ def plot_sweep(real, controlled, output_dir):
 
 def plot_examples(sample, config, breakpoint, output_dir):
     image = sample.read_image()
-    figure, axes = plt.subplots(1, 3, figsize=(11, 2.5), layout="constrained")
-    middle = 16 if breakpoint is None else max(LEVELS[1], breakpoint)
-    for axis, level in zip(axes, (0, middle, LEVELS[-1])):
+    figure, axes = plt.subplots(3, 4, figsize=(14, 5), layout="constrained")
+    previous = "P_ridge" if config.stripe_mix else "P_endpoint"
+    for panels, level in zip(axes, (0, breakpoint or 8, 20)):
         warped, truth = impose_bend(image, sample.truth, level)
-        estimates, chosen = compare(observe(warped), config)
-        measured = score(sample, "P", estimates["P"], truth=truth)
-        draw_comparison(axis, warped, truth, estimates["P"], "P", f"+{level}px | {chosen.model} | {measured['acc5']:.0%}")
-    figure.suptitle("Controlled change on one EVAL image | dashed cyan = annotation")
+        observed = observe(warped)
+        estimates, _ = compare(observed, config)
+        estimates[previous] = ridge_pair(observed, config).x if config.stripe_mix else endpoint_p(observed).x
+        for axis, method in zip(panels, ("B0", "B1", previous, "P")):
+            measured = score(sample, method, estimates[method], truth=truth)
+            draw_comparison(axis, warped, truth, estimates[method], method,
+                            f"+{level}px | {method} | Acc@5 {measured['acc5']:.0%}")
+    figure.suptitle("First qualifying E4 clip | dashed cyan = warped annotation")
     save_plot(figure, output_dir / "paired_example.png")
 
 

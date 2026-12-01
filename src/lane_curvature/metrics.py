@@ -16,5 +16,7 @@ def lane_metrics(truth: np.ndarray, prediction: np.ndarray) -> dict[str, float]:
         "right_acc5": float(within[1].mean()),
         "mae_cap50": float(capped.mean()),
         "missing": float(1 - finite.mean()),
+        "far_endpoint_cap50": float(capped[:, 0].max()),
+        "near_endpoint_cap50": float(capped[:, -1].max()),
         "endpoint_cap50": float(capped[:, [0, -1]].max()),
     }
