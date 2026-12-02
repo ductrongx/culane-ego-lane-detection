@@ -74,6 +74,48 @@ Chạy toàn bộ clip và xuất video so sánh + `stability.csv` (tất cả b
 - `udacity_harder_challenge.mp4`: repo [CarND-Advanced-Lane-Lines](https://github.com/udacity/CarND-Advanced-Lane-Lines), giấy phép MIT.
 - Chuỗi video example **không có nhãn** vạch làn; chỉ dùng kiểm tra định tính/chế độ theo dõi. Các bảng E1–E4 vẫn dùng ảnh CULane có nhãn trong `data_2/`.
 
+## Clip nhân tạo: một cảnh, ánh sáng liên tục
+
+`videos/lane_nhan_tao_60s.mp4` — 60 s, 25 fps, 640×360, một khung cảnh nhưng độ sáng thay đổi liên tục (chu kỳ 10 s, biên độ 35% cộng mảng mây quét ngang). Dựng bằng:
+
+```powershell
+.venv\Scripts\python.exe scripts\make_lane_demo_sample.py --output-dir data_linh\videos --name lane_nhan_tao_60s --frames 1500 --light-amp .35 --light-period 250 --cloud-amp .18
+```
+
+## 10 clip nhân tạo: thẳng + cong, đa dạng nền
+
+`scripts/make_lane_variants.py` tạo 10 clip 60 s, 25 fps, 640×360, **cùng một lịch hình học** để so sánh công bằng:
+
+| Giây | Đoạn |
+| --- | --- |
+| 0–15, 30–45 | thẳng |
+| 15–30 | cong trái |
+| 45–60 | cong phải |
+
+Khác nhau ở foreground/background: màu trời/nền, màu nhựa, màu và trọng lượng vạch (trắng/vàng), nhiễu hạt, bóng cây, sáng thay đổi liên tục, mây quét ngang. Biên độ cong 45–60 px, đủ để B0 (khớp hai đường thẳng) gãy rõ. Mỗi clip có **nhãn hình học biết trước** (`lane_truth` trong script), nên đo được acc@5 thẳng/cong. Danh sách và mô tả: `videos/nhan_tao_10.csv`.
+
+```powershell
+.venv\Scripts\python.exe scripts\make_lane_variants.py --output-dir data_linh\videos
+```
+
+Đo riêng đoạn thẳng và đoạn cong (p95 dịch chuyển, số nhảy >15 px, % dòng làn thiếu) cho B0 / P từng khung / P video:
+
+```powershell
+.venv\Scripts\python.exe scripts\eval_lane_variants.py --workers 4
+# → data_linh/output/nhan_tao_straight_vs_curve.csv (p95, nhảy, thiếu dòng, acc@5)
+```
+
+Chạy 6 clip một lần — trong UI bấm **Chọn nhiều video…**, danh sách mở ra với 6 clip đầu được chọn sẵn, chọn thêm/bớt rồi bấm **Chạy**. Trạng thái hiện ở thanh dưới; kết quả ghi vào `output/batch/`.
+
+Hoặc chạy bằng dòng lệnh (video so sánh + bảng tổng hợp):
+
+```powershell
+.venv\Scripts\python.exe scripts\run_lane_batch.py --count 6
+# → data_linh/output/batch/*.mp4 + batch_summary.csv
+```
+
+Đây là dữ liệu tổng hợp để kiểm tra độ bền và demo, **không dùng** cho E1–E4 (đề yêu cầu ảnh thật).
+
 ## Kết quả trên clip cua gắt
 
 1199 khung, đo dịch chuyển thân làn giữa các khung:
@@ -85,3 +127,13 @@ Chạy toàn bộ clip và xuất video so sánh + `stability.csv` (tất cả b
 | P video (bám vạch) | **8,6 px** | **108/1198** | 0,61 % |
 
 Video so sánh: `output/udacity_harder_challenge_tracking.mp4` (B0 trái, P video phải).
+
+## Clean demo video
+
+`videos/culane_clean_eval.mp4` — 357 frame EVAL của `datasets_2.1/culane_clean`, 640×360, 5 FPS. Dựng bằng:
+
+```bash
+.venv/bin/python scripts/linh/make_clean_demo_video.py --manifest datasets_2.1/culane_clean/manifest.csv --split eval --output data_linh/videos/culane_clean_eval.mp4
+```
+
+Chọn package `linh_` và video này trong Lane Demo để xem B0 | Linh selector.

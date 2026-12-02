@@ -1,7 +1,10 @@
 """Tkinter interface for comparing two methods on the same image or video."""
 
 from pathlib import Path
-from threading import Lock
+import queue
+import subprocess
+import sys
+from threading import Lock, Thread
 import tkinter as tk
 from tkinter import filedialog, ttk
 
@@ -68,6 +71,8 @@ class App:
         self.source_root = source_root
         self.plugins = discover(source_root)
         self.worker_lock = Lock()
+        self.batch_process = None
+        self.batch_results = queue.Queue()
         self.job = None
         self.path = None
         self.mode = "image"
@@ -133,16 +138,22 @@ class App:
         packages.bind("<<ComboboxSelected>>", self._switch_plugin)
         tk.Label(controls, text="Package", bg=BACKGROUND, fg=MUTED, font=(FONT, 11)).pack(side="right", padx=12)
 
+        source_row = tk.Frame(shell, bg=BACKGROUND)
+        source_row.pack(fill="x", pady=(0, 12))
         repo_root = Path(self.source_root).resolve().parent
         self.sample = tk.StringVar(value="Video mẫu…")
         sample_paths = sorted((repo_root / "data_linh" / "videos").glob("*.mp4"))
         sample_paths += sorted((repo_root / "output" / "lane_submission" / "samples").glob("*.mp4"))
         self.sample_paths = {path.name: path for path in sample_paths}
-        samples = ttk.Combobox(controls, textvariable=self.sample,
+        tk.Label(source_row, text="Video mẫu", bg=BACKGROUND, fg=MUTED, font=(FONT, 11)).pack(side="left", padx=(0, 8))
+        samples = ttk.Combobox(source_row, textvariable=self.sample,
                                values=["Video mẫu…", *self.sample_paths], state="readonly",
-                               width=26, style="Plugin.TCombobox", font=(FONT, 11))
-        samples.pack(side="right", padx=(12, 0))
+                               width=30, style="Plugin.TCombobox", font=(FONT, 11))
+        samples.pack(side="left")
         samples.bind("<<ComboboxSelected>>", self._open_sample)
+        self.batch_button = ttk.Button(source_row, text="Chọn nhiều video…", style="Control.TButton",
+                                       command=self._open_batch_dialog)
+        self.batch_button.pack(side="left", padx=(8, 0))
 
         stage = tk.Frame(shell, bg=BACKGROUND)
         stage.pack(fill="both", expand=True)
@@ -176,6 +187,65 @@ class App:
         if path:
             self.video_tracking.set(False)
             self.start(Path(path), mode)
+
+    def _open_batch_dialog(self):
+        names = list(self.sample_paths)
+        if not names:
+            return
+        window = tk.Toplevel(self.root)
+        window.title("Chọn video để chạy")
+        window.configure(bg=BACKGROUND)
+        tk.Label(window, text="Chọn các video (Ctrl/Shift để chọn nhiều)",
+                 bg=BACKGROUND, fg=TEXT, font=(FONT, 11)).pack(padx=12, pady=(12, 6), anchor="w")
+        body = tk.Frame(window, bg=BACKGROUND)
+        body.pack(fill="both", expand=True, padx=12)
+        chooser = tk.Listbox(body, selectmode="extended", bg=SURFACE, fg=TEXT, height=12, width=46,
+                             selectbackground="#31544e", selectforeground=TEXT, font=(FONT, 10))
+        scroll = tk.Scrollbar(body, command=chooser.yview)
+        chooser.configure(yscrollcommand=scroll.set)
+        chooser.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        for name in names:
+            chooser.insert("end", name)
+        for index in range(min(6, len(names))):
+            chooser.selection_set(index)
+
+        def start():
+            chosen = [self.sample_paths[chooser.get(index)] for index in chooser.curselection()]
+            window.destroy()
+            if chosen:
+                self._run_batch(chosen)
+
+        buttons = tk.Frame(window, bg=BACKGROUND)
+        buttons.pack(fill="x", padx=12, pady=10)
+        ttk.Button(buttons, text="Chạy", style="Action.TButton", command=start).pack(side="right")
+        ttk.Button(buttons, text="Hủy", style="Control.TButton", command=window.destroy).pack(side="right", padx=(0, 8))
+
+    def _run_batch(self, paths):
+        if self.batch_process is not None:
+            return
+        self.status.configure(text=f"Đang chạy {len(paths)} video…", fg=TEXT)
+        self.batch_button.configure(state="disabled")
+        self.batch_process = True
+        repo = Path(self.source_root).resolve().parent
+        package = self.package.get()
+
+        def worker():
+            command = [sys.executable, str(repo / "scripts" / "run_lane_batch.py"),
+                       "--count", str(len(paths)), "--package", package,
+                       *[str(path) for path in paths]]
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       text=True, bufsize=1)
+            tail, done = [], 0
+            assert process.stdout is not None
+            for line in process.stdout:
+                tail = (tail + [line.rstrip()])[-5:]
+                if "ms/frame" in line:
+                    done += 1
+                    self.batch_results.put(("progress", done, len(paths), ""))
+            self.batch_results.put(("done", process.wait(), len(paths), "\n".join(tail)))
+
+        Thread(target=worker, daemon=True).start()
 
     def _open_sample(self, _event=None):
         path = self.sample_paths.get(self.sample.get())
@@ -222,6 +292,19 @@ class App:
         self.status.configure(text=self.path.name if self.playing else f"Đã tạm dừng · {self.path.name}")
 
     def _poll(self):
+        while not self.batch_results.empty():
+            kind, value, count, message = self.batch_results.get()
+            if kind == "progress":
+                self.status.configure(text=f"Đang chạy video {value}/{count}…", fg=TEXT)
+                continue
+            self.batch_process = None
+            self.batch_button.configure(state="normal")
+            repo = Path(self.source_root).resolve().parent
+            if value == 0:
+                self.status.configure(text=f"Xong {count} video · {repo / 'data_linh/output/batch'}", fg=TEXT)
+            else:
+                lines = message.strip().splitlines()
+                self.status.configure(text="Batch lỗi: " + (lines[-1] if lines else "unknown"), fg=ERROR)
         if self.job and not self.finished:
             preview, self.finished, error = self.job.update()
             if preview:
