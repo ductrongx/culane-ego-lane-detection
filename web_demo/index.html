@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lane Vision · Demo B0 vs P</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 21c3-6 5-8 8-8s5 2 8 8"/>
+            <path d="M8 21c1.6-3.4 2.9-4.7 4-4.7s2.4 1.3 4 4.7"/>
+            <path d="M12 3v8"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Lane Vision</div>
+          <div class="brand-sub">Computer Vision · 121036</div>
+        </div>
+      </div>
+
+      <div class="nav-label">Không gian làm việc</div>
+      <nav class="nav" aria-label="Điều hướng chính">
+        <a class="nav-item active" id="nav-demo" href="#demo" aria-current="page">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <rect x="3" y="4" width="18" height="14" rx="2"/>
+              <path d="M8 21h8M12 18v3"/>
+            </svg>
+          </span>
+          <span>Demo</span>
+          <span class="nav-pill">Live</span>
+        </a>
+        <a class="nav-item" href="#video-panel">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <path d="m4 7 8-4 8 4v10l-8 4-8-4Z"/>
+              <path d="m10 9 5 3-5 3Z"/>
+            </svg>
+          </span>
+          <span>Video mô phỏng</span>
+        </a>
+        <a class="nav-item" href="#image-panel">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <circle cx="9" cy="10" r="1.6"/>
+              <path d="m4 17 5-4 4 3 3-2 4 3"/>
+            </svg>
+          </span>
+          <span>Ảnh thực tế</span>
+        </a>
+        <a class="nav-item" id="nav-report" href="#report-panel">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+              <rect x="4" y="3" width="16" height="18" rx="2"/>
+              <path d="M8 8h8M8 12h8M8 16h5"/>
+            </svg>
+          </span>
+          <span>Report</span>
+          <span class="nav-pill">Chọn ảnh</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-card">
+        <div class="eyebrow">Chú giải màu</div>
+        <div class="legend-row">
+          <span class="dot dot-b0"></span>
+          <span><strong>B0</strong> · Baseline</span>
+        </div>
+        <div class="legend-row">
+          <span class="dot dot-p"></span>
+          <span><strong>P</strong> · Đề xuất</span>
+        </div>
+        <p>B0 khớp hai đường thẳng độc lập. P tìm cặp biên cong, dùng chung độ cong và ràng buộc cặp làn.</p>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="status-dot"></span>
+        <span>Local demo · B0 vs P</span>
+      </div>
+    </aside>
+
+    <main class="main" id="demo">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">Demo</div>
+          <h1>So sánh B0 và P trên cùng khung hình</h1>
+          <p class="lede">Chọn video mô phỏng hoặc một ảnh thực tế. Baseline ở bên trái, P ở bên phải; nhãn và màu nằm dưới từng kết quả.</p>
+        </div>
+        <div class="topbar-status">
+          <span class="status-dot"></span>
+          <span id="server-status">Đang tải…</span>
+        </div>
+      </header>
+
+      <div class="tabs" role="tablist" aria-label="Chế độ demo">
+        <button class="tab active" id="tab-video" role="tab" aria-selected="true" aria-controls="video-panel">
+          <span class="tab-dot tab-dot-video"></span>
+          Video mô phỏng
+        </button>
+        <button class="tab" id="tab-image" role="tab" aria-selected="false" aria-controls="image-panel">
+          <span class="tab-dot tab-dot-image"></span>
+          Ảnh thực tế
+        </button>
+      </div>
+
+      <section class="panel" id="video-panel" role="tabpanel" aria-labelledby="tab-video">
+        <div class="panel-head">
+          <div>
+            <h2>Video mô phỏng đường cong</h2>
+            <p>Clip hiện tại có độ cong thay đổi khoảng <span class="mono">8 ± 13 px</span>. Mỗi ô là một video riêng, phát đồng bộ.</p>
+          </div>
+          <div class="panel-actions">
+            <label class="field">
+              <span>Chọn video</span>
+              <select id="video-select" aria-label="Chọn video mô phỏng"></select>
+            </label>
+            <button class="button button-primary" id="play-button" type="button">
+              <span class="play-icon" aria-hidden="true"></span>
+              <span id="play-label">Phát</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <figure class="media-card card-b0">
+            <div class="media-stage">
+              <video id="video-b0" muted playsinline loop preload="metadata"></video>
+              <div class="media-empty" id="video-b0-empty">Chưa tải video</div>
+            </div>
+            <figcaption class="media-label">
+              <span class="dot dot-b0"></span>
+              <span class="label-copy">
+                <strong>Baseline · B0</strong>
+                <small>Khớp đường thẳng độc lập</small>
+              </span>
+              <span class="color-tag tag-b0">cam</span>
+            </figcaption>
+          </figure>
+
+          <figure class="media-card card-p">
+            <div class="media-stage">
+              <video id="video-p" muted playsinline loop preload="metadata"></video>
+              <div class="media-empty" id="video-p-empty">Chưa tải video</div>
+            </div>
+            <figcaption class="media-label">
+              <span class="dot dot-p"></span>
+              <span class="label-copy">
+                <strong>Đề xuất · P</strong>
+                <small>Tìm cặp biên cong + hiệu chỉnh đầu xa</small>
+              </span>
+              <span class="color-tag tag-p">xanh lá</span>
+            </figcaption>
+          </figure>
+        </div>
+        <p class="hint">Video được kết xuất sẵn từ <span class="mono">output/lane_submission/samples/cua_cong_mo_phong.mp4</span>. Nhãn phương pháp nằm dưới từng ô. Panel zoom nhẹ để thấy cong; nét đặc là 22 hàng chấm (215–320), nét đứt là ngoại suy.</p>
+      </section>
+
+      <section class="panel hidden" id="image-panel" role="tabpanel" aria-labelledby="tab-image">
+        <div class="panel-head">
+          <div>
+            <h2>Ảnh thực tế</h2>
+            <p>Chọn ảnh có sẵn trong danh sách, hoặc chạy thử ảnh từ máy rồi thêm vào danh sách nếu kết quả B0/P đủ tốt.</p>
+          </div>
+          <div class="panel-actions">
+            <label class="field">
+              <span>Chọn ảnh</span>
+              <select id="image-select" aria-label="Chọn ảnh thực tế"></select>
+            </label>
+            <div class="stepper">
+              <button class="button button-secondary" id="prev-image" type="button" aria-label="Ảnh trước">←</button>
+              <span class="counter" id="image-counter">– / –</span>
+              <button class="button button-secondary" id="next-image" type="button" aria-label="Ảnh sau">→</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="upload-row">
+          <label class="upload-drop" id="upload-drop" for="image-upload">
+            <input type="file" id="image-upload" accept="image/jpeg,image/png,image/webp">
+            <span class="upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M12 16V4"/>
+                <path d="m7 9 5-5 5 5"/>
+                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+              </svg>
+            </span>
+            <span class="upload-copy">
+              <strong>Chọn ảnh từ máy</strong>
+              <small>Kéo thả hoặc bấm · JPG, PNG, WEBP · tối đa 25 MB</small>
+            </span>
+          </label>
+          <button class="button button-primary" id="keep-image" type="button" disabled>
+            Thêm vào danh sách ảnh thực tế
+          </button>
+          <span class="upload-status" id="upload-status">Chưa chọn ảnh</span>
+        </div>
+
+        <div class="compare-grid">
+          <figure class="media-card card-b0">
+            <div class="media-stage">
+              <img id="image-b0" alt="Baseline B0 trên ảnh thực tế">
+              <div class="media-empty" id="image-b0-empty">Chọn một ảnh để bắt đầu</div>
+            </div>
+            <figcaption class="media-label">
+              <span class="dot dot-b0"></span>
+              <span class="label-copy">
+                <strong>Baseline · B0</strong>
+                <small>Khớp đường thẳng độc lập</small>
+              </span>
+              <span class="color-tag tag-b0">cam</span>
+            </figcaption>
+          </figure>
+
+          <figure class="media-card card-p">
+            <div class="media-stage">
+              <img id="image-p" alt="Đề xuất P trên ảnh thực tế">
+              <div class="media-empty" id="image-p-empty">Chọn một ảnh để bắt đầu</div>
+            </div>
+            <figcaption class="media-label">
+              <span class="dot dot-p"></span>
+              <span class="label-copy">
+                <strong>Đề xuất · P</strong>
+                <small>Tìm cặp biên cong + hiệu chỉnh đầu xa</small>
+              </span>
+              <span class="color-tag tag-p">xanh lá</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="meta-bar" id="image-meta">
+          <span>Chưa chọn ảnh.</span>
+        </div>
+        <p class="hint">Ảnh được xử lý ở kích thước 640×360 trước khi vẽ overlay. Panel zoom nhẹ để thấy cong; nét đặc là 22 hàng chấm (215–320), nét đứt là ngoại suy, không tính vào Acc@5. Danh sách gồm ảnh CULane EVAL cục bộ và ảnh bạn đã thêm; ảnh thêm lưu trong <span class="mono">web_demo/uploads/</span>.</p>
+      </section>
+
+      <section class="panel hidden" id="report-panel" role="region" aria-labelledby="report-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="report-title">Report ảnh</h2>
+            <p>Chọn ảnh nào xuất hiện trong dropdown <strong>Chọn ảnh</strong> của tab Ảnh thực tế. Điểm được tính trên nhãn CULane EVAL; ưu tiên ảnh cong có P cao và P ≥ B0.</p>
+          </div>
+          <div class="panel-actions">
+            <div class="field">
+              <span>Tải ảnh mới</span>
+              <label class="button button-secondary upload-button" for="report-file">
+                Chọn tệp
+                <input type="file" id="report-file" accept="image/jpeg,image/png,image/webp">
+              </label>
+            </div>
+            <button class="button button-secondary" id="report-select-all" type="button">Chọn tất cả</button>
+            <button class="button button-secondary" id="report-clear" type="button">Bỏ chọn</button>
+            <button class="button button-primary" id="report-save" type="button">Lưu lựa chọn</button>
+          </div>
+        </div>
+
+        <div class="report-summary">
+          <span id="report-stats">Đang tải thư viện ảnh…</span>
+          <span id="report-status"></span>
+        </div>
+        <div class="report-grid" id="report-grid"></div>
+        <p class="hint">Ảnh tải lên được thêm vào cuối thư viện và tự bật. Mỗi thẻ đã hiện trực tiếp B0/P; bấm “Xem lớn” nếu cần phóng to. Preview vẽ mở rộng để thấy cong; Acc@5 vẫn chỉ tính 22 hàng 215–320.</p>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal hidden" id="preview-modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow">Preview B0 / P</div>
+          <h3 id="preview-title">Ảnh</h3>
+          <p id="preview-meta"></p>
+        </div>
+        <button class="modal-close" id="preview-close" type="button" aria-label="Đóng">×</button>
+      </header>
+      <div class="compare-grid">
+        <figure class="media-card card-b0">
+          <div class="media-stage"><img id="preview-b0" alt="Baseline B0"></div>
+          <figcaption class="media-label">
+            <span class="dot dot-b0"></span>
+            <span class="label-copy"><strong>Baseline · B0</strong><small>Khớp đường thẳng độc lập</small></span>
+          </figcaption>
+        </figure>
+        <figure class="media-card card-p">
+          <div class="media-stage"><img id="preview-p" alt="Đề xuất P"></div>
+          <figcaption class="media-label">
+            <span class="dot dot-p"></span>
+            <span class="label-copy"><strong>Đề xuất · P</strong><small>Tìm cặp biên cong + hiệu chỉnh đầu xa</small></span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

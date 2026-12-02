@@ -15,4 +15,14 @@ Lệnh chuẩn bị tải ảnh và nhãn vào `data/`, rồi bổ sung mức 3 
 
 Phần cài đặt B0 và P nằm trong `src/lane_curvature/`. [Chạy app và demo](LANE_PROJECT.md)
 
+## Chạy Web Demo (FE)
+
+Chạy bằng 1 lệnh từ thư mục gốc (sau khi đã tạo `.venv` và tải dữ liệu):
+
+```bash
+.venv/bin/python web_demo/server.py
+```
+
+Trên Windows PowerShell dùng `.\.venv\Scripts\python.exe web_demo\server.py`, sau đó mở `http://127.0.0.1:8765`. (Nếu cần tạo lại danh sách ảnh từ `data/manifest.csv`, chạy `.venv/bin/python scripts/build_web_demo_library.py` trước.)
+
 [Notebook chạy và xem B0 với P trên ảnh EVAL](notebooks/test_b0_vs_p.ipynb)
