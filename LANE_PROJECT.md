@@ -14,7 +14,9 @@ py -m venv .venv
 
 Chọn **lane_curvature** trong danh sách Package. **Mở ảnh** hoặc **Mở video** hiển thị B0 ở bên trái và P ở bên phải. Mặc định video dùng cùng P với benchmark trên từng ảnh. Bật **Theo dõi video (bản mở rộng)** để quan sát chế độ bám vạch theo chuyển động.
 
-Các mục **ha** và **hao_lane_detection** lần lượt mở cặp phương pháp của Hà và Hạo. Mỗi package có adapter riêng trong `src`.
+Các mục **ha**, **hao_lane_detection** và **linh_** lần lượt mở cặp phương pháp của Hà, Hạo và selector thích ứng của Linh. Mỗi package có adapter riêng trong `src`.
+
+Hướng dẫn tải CULane/TuSimple và dựng manifest sạch: [datasets_2.1/README.md](datasets_2.1/README.md). Kết quả và video so sánh của nhánh `linh_`: [experiments/linh/README.md](experiments/linh/README.md).
 
 Bản ZIP kèm ảnh và clip mô phỏng để thử ngoại tuyến. Trong repo có thể tạo lại chúng bằng lệnh dưới đây.
 

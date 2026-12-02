@@ -1,0 +1,38 @@
+{
+  "ols_standardised": {
+    "acc5": {
+      "intercept": 0.4981250000000001,
+      "sagitta": -0.08257920813519469,
+      "brightness": 0.04902358092250516,
+      "min_paint": 0.11806413284438808,
+      "r_squared": 0.18012890442856455
+    },
+    "endpoint_cap50": {
+      "intercept": 33.16403912073801,
+      "sagitta": 5.429518698715097,
+      "brightness": -3.776192957306163,
+      "min_paint": -7.335727254093344,
+      "r_squared": 0.2051499061892973
+    }
+  },
+  "correlations": {
+    "sagitta_vs_b0_acc5": -0.18685761248480448,
+    "sagitta_vs_b0_endpoint": 0.2005739481711468,
+    "brightness_vs_b0_acc5": 0.058454040007060976,
+    "paint_vs_b0_acc5": 0.3289653703997771
+  },
+  "fine_edges_px": [
+    0.0,
+    1.0,
+    1.5,
+    2.0,
+    2.5,
+    3.5,
+    5.0,
+    8.0,
+    12.0,
+    20.0,
+    Infinity
+  ],
+  "matched_restricted": "brightness in [90, 120), min_paint >= 0.45"
+}
