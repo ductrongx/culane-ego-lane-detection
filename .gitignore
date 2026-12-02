@@ -23,3 +23,7 @@ top_level.txt
 PKG-INFO
 
 experiments/outputs
+
+# Video nguồn tải về (giấy phép CULane cấm phân phối lại)
+data_linh/videos/
+data_linh/output/

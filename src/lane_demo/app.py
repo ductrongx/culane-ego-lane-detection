@@ -65,6 +65,7 @@ class Panel:
 class App:
     def __init__(self, root, source_root: Path):
         self.root = root
+        self.source_root = source_root
         self.plugins = discover(source_root)
         self.worker_lock = Lock()
         self.job = None
@@ -132,6 +133,17 @@ class App:
         packages.bind("<<ComboboxSelected>>", self._switch_plugin)
         tk.Label(controls, text="Package", bg=BACKGROUND, fg=MUTED, font=(FONT, 11)).pack(side="right", padx=12)
 
+        repo_root = Path(self.source_root).resolve().parent
+        self.sample = tk.StringVar(value="Video mẫu…")
+        sample_paths = sorted((repo_root / "data_linh" / "videos").glob("*.mp4"))
+        sample_paths += sorted((repo_root / "output" / "lane_submission" / "samples").glob("*.mp4"))
+        self.sample_paths = {path.name: path for path in sample_paths}
+        samples = ttk.Combobox(controls, textvariable=self.sample,
+                               values=["Video mẫu…", *self.sample_paths], state="readonly",
+                               width=26, style="Plugin.TCombobox", font=(FONT, 11))
+        samples.pack(side="right", padx=(12, 0))
+        samples.bind("<<ComboboxSelected>>", self._open_sample)
+
         stage = tk.Frame(shell, bg=BACKGROUND)
         stage.pack(fill="both", expand=True)
         stage.columnconfigure((0, 1), weight=1, uniform="comparison")
@@ -164,6 +176,12 @@ class App:
         if path:
             self.video_tracking.set(False)
             self.start(Path(path), mode)
+
+    def _open_sample(self, _event=None):
+        path = self.sample_paths.get(self.sample.get())
+        if path:
+            self.video_tracking.set(False)
+            self.start(path, "video")
 
     def start(self, path, mode):
         if self.job:
