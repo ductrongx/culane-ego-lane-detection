@@ -27,3 +27,15 @@ experiments/outputs
 # Video nguồn tải về (giấy phép CULane cấm phân phối lại)
 data_linh/videos/
 data_linh/output/
+
+# Dataset images and generated galleries: never commit (licence + size).
+# Keep manifests/README; fetch raw images from CULane or Hugging Face.
+datasets_2.1/**/*.jpg
+datasets_2.1/**/*.jpeg
+datasets_2.1/**/*.png
+datasets_2.1/**/*.html
+
+# Experiment figures/videos are generated locally from the committed CSV/JSON.
+experiments/linh/**/*.png
+experiments/linh/**/*.jpg
+experiments/linh/**/*.mp4
