@@ -87,9 +87,9 @@ def render(source: Path, output_dir: Path, stem: str, *, force: bool = False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path,
-                        default=ROOT / "output" / "lane_submission" / "samples" / "cua_cong_mo_phong.mp4")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "web_demo" / "assets")
+    assets = ROOT / "web_demo" / "assets"
+    parser.add_argument("--source", type=Path, default=assets / "cua_cong_mo_phong.mp4")
+    parser.add_argument("--output-dir", type=Path, default=assets)
     parser.add_argument("--stem", default="cua_cong_mo_phong")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()

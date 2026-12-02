@@ -35,7 +35,7 @@ Trên ảnh đã đổi kích thước về 640 × 360, script lấy mẫu hai b
 
 Các tầng của dự án được tính từ tọa độ nhãn; `Normal` và `Curve` là nhóm tình huống do CULane cung cấp để chọn nguồn EVAL. Dải hàng 200–300 giúp giảm phần ca-pô trong vùng chấm. Bộ gốc ưu tiên ảnh đủ sáng, có sơn trắng hoặc vàng ở ít nhất 32% số hàng trên mỗi biên và có tín hiệu ở ít nhất hai trong ba đoạn dọc. YOLOX-Nano chỉ được dùng để sàng lọc xe hoặc người che vùng đánh giá khi chuẩn bị dữ liệu. [Bộ lọc tín hiệu sơn](../scripts/lane_dataset_quality.py) · [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX/releases/tag/0.1.1rc0)
 
-Bộ ban đầu có 400 ảnh mỗi tập, trong đó có 8 ảnh cua rõ. Để tăng mỗi tập lên 110 ảnh cua rõ, script xem xét danh sách cảnh do Linh chọn và bổ sung ứng viên từ CULane. Các ảnh bổ sung chưa được rà bằng mắt. Trong số đó, **27 ảnh DEV và 80 ảnh EVAL** bị gắn cờ về ánh sáng, tín hiệu sơn hoặc vật cản. Manifest ghi các trường hợp này bằng `supplement_needs_review` trong `visibility_status` và ghi lý do trong `screening_flags`. Vì nhóm cua rõ vẫn có các yếu tố gây nhiễu này, E1 dùng thêm phép ghép ảnh theo nhóm camera, độ sáng và tín hiệu sơn, cùng phép đối chứng tăng độ cong trên cùng ảnh. [Danh sách ảnh cua đã rà](../configs/culane_reviewed_curves.txt) · [Danh sách ứng viên bổ sung](../configs/culane_curve_sources.csv) · [Thiết kế E1](lane_curvature_assignment.md)
+Bộ ban đầu có 400 ảnh mỗi tập, trong đó có 8 ảnh cua rõ. Để tăng mỗi tập lên 110 ảnh cua rõ, script ưu tiên danh sách ứng viên chọn trước rồi xét thêm các ảnh CULane. Các ảnh bổ sung chưa được rà bằng mắt. Trong số đó, **27 ảnh DEV và 80 ảnh EVAL** bị gắn cờ về ánh sáng, tín hiệu sơn hoặc vật cản. Manifest ghi các trường hợp này bằng `supplement_needs_review` trong `visibility_status` và ghi lý do trong `screening_flags`. Vì nhóm cua rõ vẫn có các yếu tố gây nhiễu này, E1 dùng thêm phép ghép ảnh theo nhóm camera, độ sáng và tín hiệu sơn, cùng phép đối chứng tăng độ cong trên cùng ảnh. [Danh sách ảnh cua đã rà](../configs/culane_reviewed_curves.txt) · [Danh sách ứng viên bổ sung](../configs/culane_curve_sources.csv) · [Thiết kế E1](lane_curvature_assignment.md)
 
 ## 5. Nhãn tham chiếu
 
@@ -55,7 +55,7 @@ Từ thư mục gốc của dự án, sau khi cài thư viện theo README, ch�
 .\.venv\Scripts\python.exe scripts\prepare_culane.py
 ```
 
-Script lưu bộ nhớ đệm trong `data/.source/` và ghi tập dữ liệu đã chọn vào `data/`. Tệp `data/manifest.csv` ghi tập, tầng, độ võng, clip nguồn, đường dẫn ảnh, đường dẫn nhãn và cờ sàng lọc của từng mẫu. Tệp `data/summary.json` ghi quy mô, số clip và lưới lấy mẫu. Để tạo bộ dữ liệu trong thư mục riêng và dùng lại bộ nhớ đệm, thêm `--output data/.copy --cache-dir data/.source`. [Hướng dẫn cài đặt và chạy E1–E4](../README.md)
+Script lưu bộ nhớ đệm trong `data/.source/` và ghi tập dữ liệu đã chọn vào `data/`. Tệp `data/manifest.csv` ghi tập, tầng, độ võng, clip nguồn, đường dẫn ảnh, đường dẫn nhãn và cờ sàng lọc của từng mẫu. Bản metadata trong `configs/manifest.csv` ghi danh sách 1.004 mẫu đã dùng để báo cáo kết quả. Các đường dẫn `image`, `label` và `source_label` trong bản này tính từ thư mục `data/`. Tệp `data/summary.json` ghi quy mô, số clip và lưới lấy mẫu. Để tạo bộ dữ liệu trong thư mục riêng và dùng lại bộ nhớ đệm, thêm `--output data/.copy --cache-dir data/.source`. [Manifest phân tầng](../configs/manifest.csv) · [Hướng dẫn cài đặt và chạy E1–E4](../README.md)
 
 ## Tài liệu tham khảo
 

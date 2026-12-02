@@ -386,12 +386,12 @@ def supplement_curves(output, cache, archive, labels, image_index, pools, traffi
         ordered = list(clip_order(available, random.Random(seed)))
         preferred = [path for path in ordered if curated.get(path) == split]
         remaining = [path for path in ordered if curated.get(path) != split]
-        print(f"{split}: need {needed} additional clear curves, {len(preferred)} from Linh "
+        print(f"{split}: need {needed} additional clear curves, {len(preferred)} curated "
               f"and {len(remaining)} further CULane candidates.", flush=True)
 
         candidates = []
         with ThreadPoolExecutor(max_workers=6) as executor:
-            for paths, origin in ((preferred, "linh_culane_clean"), (remaining, "culane_supplement")):
+            for paths, origin in ((preferred, "culane_curated"), (remaining, "culane_supplement")):
                 if not paths:
                     continue
                 candidate_images(archive, image_index, cache / "images", paths)
@@ -412,12 +412,12 @@ def supplement_curves(output, cache, archive, labels, image_index, pools, traffi
                     return rank, frame, scores, metadata
 
                 candidates.extend(item for item in executor.map(evaluate, paths) if item is not None)
-                # Linh supplies the full split when enough of its frames have daylight and no obstruction.
+                # Stop when the candidates include enough well-lit, unobstructed frames.
                 usable = sum(not blocked and not poor_light
                              for (blocked, _issues, poor_light, _poor_paint), *_ in candidates)
                 if usable >= needed:
                     break
-        candidates.sort(key=lambda item: (item[0], item[3]["origin"] != "linh_culane_clean"))
+        candidates.sort(key=lambda item: (item[0], item[3]["origin"] != "culane_curated"))
         if len(candidates) < needed:
             raise ValueError(f"Only {len(candidates)} additional {split} clear curves found for {needed} slots.")
         for _, frame, scores, metadata in candidates[:needed]:
@@ -449,7 +449,8 @@ def main():
     parser.add_argument("--count", type=int, default=400, help="Number of images per split before supplementation")
     parser.add_argument("--seed", type=int, default=813)
     parser.add_argument("--clear-target", type=int, default=110, help="Minimum clear-curve images per split")
-    parser.add_argument("--curve-sources", "--linh-manifest", dest="curve_sources", type=Path, default=CURVE_SOURCES)
+    parser.add_argument("--curve-sources", type=Path, default=CURVE_SOURCES,
+                        help="CSV listing preferred CULane source frames for supplementation")
     parser.add_argument("--reviewed-curves", type=Path, default=ROOT / "configs" / "culane_reviewed_curves.txt",
                         help="Text file listing visually approved clear-curve source paths")
     args = parser.parse_args()
