@@ -142,7 +142,7 @@ class App:
         source_row.pack(fill="x", pady=(0, 12))
         repo_root = Path(self.source_root).resolve().parent
         self.sample = tk.StringVar(value="Video mẫu…")
-        sample_paths = sorted((repo_root / "data_linh" / "videos").glob("*.mp4"))
+        sample_paths = sorted((repo_root / "data" / "videos").glob("*.mp4"))
         sample_paths += sorted((repo_root / "output" / "lane_submission" / "samples").glob("*.mp4"))
         self.sample_paths = {path.name: path for path in sample_paths}
         tk.Label(source_row, text="Video mẫu", bg=BACKGROUND, fg=MUTED, font=(FONT, 11)).pack(side="left", padx=(0, 8))
@@ -301,7 +301,7 @@ class App:
             self.batch_button.configure(state="normal")
             repo = Path(self.source_root).resolve().parent
             if value == 0:
-                self.status.configure(text=f"Xong {count} video · {repo / 'data_linh/output/batch'}", fg=TEXT)
+                self.status.configure(text=f"Xong {count} video · {repo / 'data/video_output/batch'}", fg=TEXT)
             else:
                 lines = message.strip().splitlines()
                 self.status.configure(text="Batch lỗi: " + (lines[-1] if lines else "unknown"), fg=ERROR)

@@ -11,7 +11,7 @@ curved sections can be compared across appearances:
 Usage::
 
     .venv/bin/python scripts/make_lane_variants.py
-    .venv/bin/python scripts/make_lane_variants.py --output-dir data_linh/videos
+    .venv/bin/python scripts/make_lane_variants.py --output-dir data/videos
 """
 
 from __future__ import annotations
@@ -135,7 +135,7 @@ def sample_frame(index: int, spec: dict, texture: np.ndarray) -> np.ndarray:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=Path("data_linh/videos"))
+    parser.add_argument("--output-dir", type=Path, default=Path("data/videos"))
     parser.add_argument("--frames", type=int, default=FRAMES)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)

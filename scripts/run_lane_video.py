@@ -2,12 +2,12 @@
 
 Same detector wiring as ``scripts/run_lane_demo.py`` (package ``lane_curvature``),
 but the video is given on the command line and the annotated result is written
-to ``data_linh/output/``; no file-picker dialog and no window.
+to ``data/video_output/``.
 
 Usage::
 
-    .venv/bin/python scripts/run_lane_video.py data_linh/videos/culane_thang_60f.mp4
-    .venv/bin/python scripts/run_lane_video.py --tracking data_linh/videos/*.mp4
+    .venv/bin/python scripts/run_lane_video.py data/videos/culane_thang_60f.mp4
+    .venv/bin/python scripts/run_lane_video.py --tracking data/videos/*.mp4
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def main() -> None:
                         help="Dùng P bám vạch theo chuyển động thay cho P từng khung (mặc định của app)")
     parser.add_argument("--package", default="lane_curvature",
                         help="Package trong src/ có demo_plugin.py (mặc định: lane_curvature)")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "data_linh" / "output")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "data" / "video_output")
     args = parser.parse_args()
 
     cv2.setNumThreads(1)

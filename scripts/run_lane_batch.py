@@ -1,12 +1,12 @@
 """Run the deployed lane detector on several videos in one go.
 
-Default: the first 6 synthetic variants in ``data_linh/videos`` (60 s each),
+Default: the first 6 synthetic variants in ``data/videos`` (60 s each),
 with video tracking, writing comparison clips and a summary CSV.
 
 Usage::
 
     .venv/bin/python scripts/run_lane_batch.py
-    .venv/bin/python scripts/run_lane_batch.py --count 6 'data_linh/videos/nhan_tao_*.mp4'
+    .venv/bin/python scripts/run_lane_batch.py --count 6 'data/videos/nhan_tao_*.mp4'
 """
 
 from __future__ import annotations
@@ -31,13 +31,13 @@ def main() -> None:
     parser.add_argument("--count", type=int, default=6)
     parser.add_argument("--no-tracking", action="store_true")
     parser.add_argument("--package", default="lane_curvature")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "data_linh" / "output" / "batch")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "data" / "video_output" / "batch")
     args = parser.parse_args()
 
     if args.patterns:
         videos = [Path(match) for pattern in args.patterns for match in sorted(glob(pattern))]
     else:
-        videos = sorted((ROOT / "data_linh" / "videos").glob("nhan_tao_*.mp4"))
+        videos = sorted((ROOT / "data" / "videos").glob("nhan_tao_*.mp4"))
     videos = videos[:args.count]
     if not videos:
         raise SystemExit("Không có video nào để chạy.")

@@ -1,6 +1,6 @@
 # Hai đề tài mở rộng: nông nghiệp, xử lý ảnh cổ điển
 
-Tài liệu này lưu hai đề tài làm thêm ngoài hai đề tài giao thông đang có trong repo (ổ gà dưới bóng đổ, hai biên làn trên đường cong). Hai đề tài được chọn theo khung của [hướng dẫn bài tập lớn](../Computer_Vision%2032.pdf):
+Tài liệu này ghi lại hai đề tài đã khảo sát khi chọn hướng phát hiện hai biên làn xe trên đường cong. Hai hướng được chọn theo khung của [hướng dẫn bài tập lớn](../Computer_Vision%2032.pdf).
 
 - Bộ ba **tác vụ + dữ liệu ảnh thật công khai + một thách thức C** nằm trong bảng chiều khó (Mục 3.1).
 - Toàn bộ baseline và phương pháp đề xuất P là **kỹ thuật xử lý ảnh cổ điển** (OpenCV, scikit-image, NumPy). Không dùng deep learning, không cần GPU, mỗi ảnh xử lý trong khoảng một giây trên laptop.

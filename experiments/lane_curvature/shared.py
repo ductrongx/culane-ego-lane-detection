@@ -1,14 +1,11 @@
 """Shared inputs, scoring and plots for the four lane experiments."""
 
-import argparse
 import json
 from pathlib import Path
 import sys
 
 import cv2
 import matplotlib
-import numpy as np
-import pandas as pd
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
@@ -16,31 +13,19 @@ from matplotlib import pyplot as plt
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from lane_curvature.data import SCREENED, TIERS, load_samples
-from lane_curvature.features import ROWS, SIZE
+from lane_curvature.features import ROWS, SIZE, observe as observe_image
 from lane_curvature.metrics import lane_metrics
 from lane_curvature.baselines import b0, b1
 from lane_curvature.proposed import PConfig, proposed
 
 
-COLORS = {"B0": "#ff9f40", "B1": "#d487ff", "P_endpoint": "#d9dce3", "P_ridge": "#ade2ff",
-          "P": "#71e082", "truth": "#3ee5ff"}
+COLORS = {"B0": "#ff9f40", "B1": "#d487ff", "P": "#71e082", "truth": "#3ee5ff"}
 
 
-def arguments(experiment, split, *, accept_params=True):
-    parser = argparse.ArgumentParser(description=f"CULane lane-curvature experiment {experiment.upper()}")
-    parser.add_argument("--manifest", type=Path, default=ROOT / "data_2" / "manifest.csv")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "experiments" / "outputs" / "lane_curvature" / experiment)
-    parser.add_argument("--limit", type=int, help="Dry run with at most this many stratified samples")
-    if accept_params:
-        parser.add_argument("--params", type=Path, help="Locked selected_params.json from DEV E2")
-    args = parser.parse_args()
-    if args.limit is not None and args.limit < len(TIERS):
-        parser.error("--limit must be at least three to include all tiers")
-    cv2.setNumThreads(1)
-    samples = load_samples(args.manifest, split, limit=args.limit)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    return args, samples
+def observe_sample(sample, image=None):
+    if image is None:
+        image = sample.read_image()
+    return observe_image(image, full_roi=sample.row_transform is not None)
 
 
 def read_config(path):
@@ -77,20 +62,6 @@ def summarize(rows, group_by):
         far_endpoint_cap50=("far_endpoint_cap50", "mean"),
         near_endpoint_cap50=("near_endpoint_cap50", "mean"),
     ).reset_index()
-
-
-def save_stratified(rows, output_dir):
-    frame = pd.DataFrame(rows)
-    frame.to_csv(output_dir / "per_image.csv", index=False)
-    groups = ["tier", "method"]
-    summary = pd.concat(
-        [summarize(subset, groups).assign(scope=name)
-         for name, subset in (("all", frame), ("screened", frame[frame.visibility == SCREENED]))],
-        ignore_index=True,
-    )
-    summary.to_csv(output_dir / "summary.csv", index=False)
-    print(summary.round(4).to_string(index=False), flush=True)
-    return frame, summary
 
 
 def draw_lanes(axis, curves, color, *, linestyle="-", width=1.4):

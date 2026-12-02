@@ -1,57 +1,12 @@
-%% ============================================================
-%%  references.bib – tài liệu tham khảo (kiểu IEEE, tối thiểu 5 nguồn)
-%%  Các mục dưới đây là MẪU ĐỊNH DẠNG: sửa/xóa khi viết thật.
-%%  Quy ước khóa: họtên+năm, ví dụ canny1986. Trích trong câu: \cite{canny1986}
-%% ============================================================
-
-% --- Bài báo tạp chí ---
-
-% ============================================================
-% references.bib - Tai lieu tham khao (IEEE)
-% ============================================================
-
-@misc{passos2020,
-    author       = {B. T. Passos and M. J. Cassaniga and A. M. R. Fernandes and K. B. Medeiros and E. Comunello},
-    title        = {Cracks and potholes in road images},
-    howpublished = {Mendeley Data},
-    note         = {Version 3},
-    year         = {2020},
-    doi          = {10.17632/t576ydh9v8.3}
+% Tài liệu tham khảo IEEE cho đề tài phát hiện biên làn xe.
+@inproceedings{pan2018scnn,
+  author    = {Xingang Pan and Jianping Shi and Ping Luo and Xiaogang Wang and Xiaoou Tang},
+  title     = {Spatial As Deep: Spatial CNN for Traffic Scene Understanding},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2018},
+  url       = {https://arxiv.org/abs/1712.06080}
 }
 
-@article{koch2011,
-    author  = {C. Koch and I. Brilakis},
-    title   = {Pothole detection in asphalt pavement images},
-    journal = {Advanced Engineering Informatics},
-    volume  = {25},
-    number  = {3},
-    pages   = {507--515},
-    month   = aug,
-    year    = {2011},
-    doi     = {10.1016/j.aei.2011.01.002},
-    url     = {https://www.researchgate.net/publication/220371471_Pothole_detection_in_asphalt_pavement_images}
-}
-
-@inproceedings{buza2013,
-    author    = {E. Buza and S. Omanovic and A. Huseinovic},
-    title     = {Pothole detection with image processing and spectral clustering},
-    booktitle = {Proc. 2nd International Conference on Information Technology and Computer Networks},
-    year      = {2013},
-    url       = {https://www.researchgate.net/publication/263438152_Pothole_Detection_with_Image_Processing_and_Spectral_Clustering}
-}
-
-@article{ryu2015,
-    author  = {S.-K. Ryu and T. Kim and Y.-R. Kim},
-    title   = {Image-based pothole detection system for {ITS} service and road management system},
-    journal = {Mathematical Problems in Engineering},
-    volume  = {2015},
-    pages   = {968361},
-    year    = {2015},
-    doi     = {10.1155/2015/968361},
-    url     = {https://www.researchgate.net/publication/283188383_Image-Based_Pothole_Detection_System_for_ITS_Service_and_Road_Management_System}
-}
-
-% --- Sách ---
 @book{szeliski2022,
   author    = {R. Szeliski},
   title     = {Computer Vision: Algorithms and Applications},
@@ -59,12 +14,4 @@
   publisher = {Springer},
   address   = {Cham, Switzerland},
   year      = {2022}
-}
-
-% --- Bộ dữ liệu / trang web (mẫu; thay bằng bộ dữ liệu thật + giấy phép) ---
-@misc{dataset_mau,
-  author       = {{Tên tổ chức hoặc tác giả}},
-  title        = {Tên bộ dữ liệu},
-  howpublished = {\url{https://example.com/dataset}},
-  note         = {Giấy phép: CC BY 4.0. Truy cập: 28/11/2026}
 }

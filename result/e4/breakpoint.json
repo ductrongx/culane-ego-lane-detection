@@ -1,0 +1,74 @@
+{
+  "clips": 20,
+  "floor": 0.75,
+  "consecutive_levels": 2,
+  "min_points_per_boundary": 9,
+  "breaks_px": {
+    "B0": 8,
+    "P": 20,
+    "ideal_on_labels": 32
+  },
+  "label_fit_first_mean_endpoint_gt_5_px": 24,
+  "prediction": {
+    "cap_px": 16,
+    "endpoint_gt_5_px": 23.875,
+    "ideal_acc5_break_px": 32,
+    "ideal_curve": [
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 0,
+        "acc5": 1.0
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 4,
+        "acc5": 1.0
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 8,
+        "acc5": 1.0
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 12,
+        "acc5": 1.0
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 16,
+        "acc5": 1.0
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 20,
+        "acc5": 1.0
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 24,
+        "acc5": 0.9090909090909091
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 32,
+        "acc5": 0.6363636363636364
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 40,
+        "acc5": 0.36363636363636365
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 48,
+        "acc5": 0.2727272727272727
+      },
+      {
+        "method": "ideal_model",
+        "added_sagitta_px": 56,
+        "acc5": 0.18181818181818182
+      }
+    ]
+  }
+}

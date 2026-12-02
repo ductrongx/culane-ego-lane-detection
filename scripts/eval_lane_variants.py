@@ -105,11 +105,11 @@ def evaluate(video: Path) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("videos", nargs="*", type=Path)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "data_linh" / "output")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "data" / "video_output")
     parser.add_argument("--workers", type=int, default=1, help="Số tiến trình chạy song song")
     args = parser.parse_args()
     cv2.setNumThreads(1)
-    videos = args.videos or sorted((ROOT / "data_linh" / "videos").glob("nhan_tao_*.mp4"))
+    videos = args.videos or sorted((ROOT / "data" / "videos").glob("nhan_tao_*.mp4"))
     if not videos:
         raise SystemExit("Không có video nhân tạo nào.")
     rows = []

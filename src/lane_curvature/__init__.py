@@ -1,4 +1,4 @@
-"""Classical ego-lane boundary detection on CULane camera frames."""
+"""Classical ego-lane boundary detection on forward-camera frames."""
 
 from .baselines import b0, b1
 from .features import ROWS, observe

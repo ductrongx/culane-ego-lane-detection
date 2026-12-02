@@ -28,7 +28,8 @@ else:
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from culane_kaggle import KaggleZip  # noqa: E402
+from kaggle_zip import KaggleZip  # noqa: E402
+from prepare_culane import SOURCE as CULANE_ARCHIVE  # noqa: E402
 
 
 SOURCE = "CULane/video_example/05081544_0305/05081544_0305-{index:06d}.jpg"
@@ -85,7 +86,7 @@ def encode(zip_file: KaggleZip, name: str, start: int, count: int, output: Path,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=Path("data_linh/videos"))
+    parser.add_argument("--output-dir", type=Path, default=Path("data/videos"))
     parser.add_argument("--clip", action="append", metavar="NAME:START:LENGTH",
                         help="Clip to build; LENGTH in seconds (90) or frames (90f); "
                              "repeatable (default: 60 and 90 frames from frame 1)")
@@ -94,7 +95,7 @@ def main() -> None:
 
     specs = args.clip or ["thang_60f:1:60f", "thang_90f:1:90f"]
     clips = parse_clips(specs)
-    zip_file = KaggleZip()
+    zip_file = KaggleZip(CULANE_ARCHIVE)
     zip_file.by_name = {member.filename: member for member in zip_file.members}
     for name, start, count in clips:
         encode(zip_file, name, start, count, args.output_dir / f"culane_{name}.mp4", args.crf)

@@ -81,7 +81,7 @@ def _guide_grids():
     return grids
 
 
-def observe(image: np.ndarray, *, ridge_scale: float = 1.0) -> Observations:
+def observe(image: np.ndarray, *, ridge_scale: float = 1.0, full_roi: bool = False) -> Observations:
     """Compute common ridge evidence and the original baseline candidates."""
     image = resize_image(image)
     response = _ridge_response(image, np.r_[WIDE_ROWS, NEAR_ROWS], ridge_scale)
@@ -89,11 +89,14 @@ def observe(image: np.ndarray, *, ridge_scale: float = 1.0) -> Observations:
     paint = paint_response(image, np.r_[WIDE_ROWS, NEAR_ROWS], response)
     ridge = np.zeros((len(ROWS), SIZE[0]), dtype=np.float32)
     ridge[SEARCH_ROWS] = wide_ridge[WIDE_ROWS >= ROWS[0]]
+    candidate_rows = slice(None) if full_roi else SEARCH_ROWS
+    if full_roi:
+        ridge[~SEARCH_ROWS] = response[len(WIDE_ROWS):]
     nearby = cv2.dilate(ridge, np.ones((1, 9), np.uint8))
     row_indices = np.arange(len(ROWS))
     guides, points = [], []
     for paths, columns, prior in _guide_grids():
-        votes = np.clip(nearby[row_indices[SEARCH_ROWS], columns[:, SEARCH_ROWS]], 0, 25).mean(axis=1) * prior
+        votes = np.clip(nearby[row_indices[candidate_rows], columns[:, candidate_rows]], 0, 25).mean(axis=1) * prior
         guide = paths[np.argmax(votes)]
         indices, positions, strengths = [], [], []
         for row, center in enumerate(guide.round().astype(int)):

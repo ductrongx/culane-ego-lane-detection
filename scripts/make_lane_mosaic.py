@@ -7,7 +7,7 @@ synchronised by index; the grid stops at the shortest input.
 Usage::
 
     .venv/bin/python scripts/make_lane_mosaic.py
-    .venv/bin/python scripts/make_lane_mosaic.py --cols 3 'data_linh/output/batch/*_tracking.mp4'
+    .venv/bin/python scripts/make_lane_mosaic.py --cols 3 'data/video_output/batch/*_tracking.mp4'
 """
 
 from __future__ import annotations
@@ -31,10 +31,10 @@ def main() -> None:
     parser.add_argument("videos", nargs="*", type=Path)
     parser.add_argument("--cols", type=int, default=3)
     parser.add_argument("--tile-width", type=int, default=640)
-    parser.add_argument("--output", type=Path, default=Path("data_linh/output/batch/lane_demo_grid.mp4"))
+    parser.add_argument("--output", type=Path, default=Path("data/video_output/batch/lane_demo_grid.mp4"))
     args = parser.parse_args()
 
-    patterns = args.videos or [Path("data_linh/output/batch/*_tracking.mp4")]
+    patterns = args.videos or [Path("data/video_output/batch/*_tracking.mp4")]
     paths = [Path(match) for pattern in patterns for match in (sorted(glob(str(pattern))) or [str(pattern)])]
     if not paths:
         raise SystemExit("Không có video đầu vào.")
